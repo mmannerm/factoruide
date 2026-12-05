@@ -72,6 +72,12 @@ pub enum RouteStep {
     Train {
         trainer: i64,
     },
+    /// Learn profession ranks (bit 0 apprentice through bit 3 artisan) at this NPC.
+    Profession {
+        line: i64,
+        trainer: i64,
+        ranks: u8,
+    },
     /// Sell the bags' loot at a vendor (its NPC ID).
     Sell {
         vendor: i64,
@@ -161,6 +167,15 @@ impl RouteStep {
             Edit::DeathSkip => Self::DeathSkip,
             Edit::Train { trainer } => Self::Train {
                 trainer: model.trainers[trainer].id,
+            },
+            Edit::Profession {
+                profession,
+                trainer,
+                ranks,
+            } => Self::Profession {
+                line: crate::profession::skill_line(&model.professions[profession].key),
+                trainer: model.profession_trainers[trainer].loc.id,
+                ranks,
             },
             Edit::Sell { vendor } => Self::Sell {
                 vendor: model.vendors[vendor].id,
@@ -259,6 +274,19 @@ impl RouteStep {
                     .iter()
                     .position(|t| t.id == trainer)
                     .ok_or("unknown trainer")?,
+            },
+            Self::Profession { line, trainer, ranks } => Edit::Profession {
+                profession: model
+                    .professions
+                    .iter()
+                    .position(|p| crate::profession::skill_line(&p.key) == line)
+                    .ok_or("profession not planned")?,
+                trainer: model
+                    .profession_trainers
+                    .iter()
+                    .position(|t| t.line == line && t.loc.id == trainer)
+                    .ok_or("unknown profession trainer")?,
+                ranks,
             },
             Self::Sell { vendor } => Edit::Sell {
                 vendor: model
@@ -431,14 +459,68 @@ impl Editor {
     /// guide's steps (a guide computed before the editor: its time may differ a little).
     pub fn steps(&self, outcome: &PlanOutcome) -> (Vec<RouteStep>, bool) {
         if outcome.explicit {
-            return (self.enter_dungeons(self.migrate_children(outcome.plan.clone())), false);
+            let restored = self.restore_professions(outcome);
+            let rebuilt = restored.len() != outcome.plan.len();
+            return (self.enter_dungeons(self.migrate_children(restored)), rebuilt);
         }
         let (steps, rebuilt) = if outcome.plan.is_empty() {
-            (self.read_guide(&outcome.route), true)
+            (self.read_guide(&outcome.route, false), true)
         } else {
             (outcome.plan.clone(), false)
         };
         (self.expand(&self.enter_dungeons(self.migrate_children(steps))), rebuilt)
+    }
+
+    /// Released explicit plans omitted profession events. Recover only visits still present
+    /// in their rendered guide; a newly saved guide with a visit removed has no such event.
+    fn restore_professions(&self, outcome: &PlanOutcome) -> Vec<RouteStep> {
+        let mut steps = outcome.plan.clone();
+        if steps.iter().any(|s| matches!(s, RouteStep::Profession { .. })) {
+            return steps;
+        }
+        let rendered = self.read_guide(&outcome.route, true);
+        let mut cursor = 0;
+        for (i, step) in rendered.iter().enumerate() {
+            if !matches!(step, RouteStep::Profession { .. }) {
+                if let Some(at) = steps[cursor..].iter().position(|s| match (s, step) {
+                    (
+                        RouteStep::Objective {
+                            quest: a, objective: b, ..
+                        },
+                        RouteStep::Objective {
+                            quest: c, objective: d, ..
+                        },
+                    ) => (a, b) == (c, d),
+                    _ => s == step,
+                }) {
+                    cursor += at + 1;
+                }
+                continue;
+            }
+            // Insert before the next surviving action, not at the end of the route.
+            let at = rendered[i + 1..]
+                .iter()
+                .find_map(|next| {
+                    steps[cursor..]
+                        .iter()
+                        .position(|s| match (s, next) {
+                            (
+                                RouteStep::Objective {
+                                    quest: a, objective: b, ..
+                                },
+                                RouteStep::Objective {
+                                    quest: c, objective: d, ..
+                                },
+                            ) => (a, b) == (c, d),
+                            _ => s == next,
+                        })
+                        .map(|j| cursor + j)
+                })
+                .unwrap_or(steps.len());
+            steps.insert(at, step.clone());
+            cursor = at + 1;
+        }
+        steps
     }
 
     /// A guide made when a dungeon's run did what is inside it: after its run, the quests taken
@@ -705,7 +787,7 @@ impl Editor {
 
     /// The route's steps read back from a guide's: quest stops (an objective where it is
     /// finished), flight paths, inns, the hearthstone and dungeons.
-    fn read_guide(&self, route: &Route) -> Vec<RouteStep> {
+    fn read_guide(&self, route: &Route, services: bool) -> Vec<RouteStep> {
         let world = &self.prepared.world;
         let mut out: Vec<RouteStep> = Vec::new();
         // The quests of a dungeon run follow its step: done by the run.
@@ -736,6 +818,54 @@ impl Editor {
                         spot: None,
                     }
                 }),
+                StepKind::Profession => target.filter(|t| t.kind == TargetKind::Npc).and_then(|t| {
+                    let line = step.line?;
+                    let cap = step.skill?;
+                    let rank = crate::plan::RANKS.iter().position(|r| r.cap == cap)?;
+                    // The displayed cap is the highest rank taught; replay learns any missing
+                    // lower ranks at this trainer when an older guide combined them.
+                    let book = step.say.iter().any(|p| p.key == "profession.book");
+                    let ranks = if book { 1 << rank } else { (1 << (rank + 1)) - 1 };
+                    Some(RouteStep::Profession { line, trainer: t.id, ranks })
+                }),
+                StepKind::Fly if services => target.filter(|t| t.kind == TargetKind::Taxi)
+                    .and_then(|t| Some(RouteStep::Fly { from: step.from_taxi?, to: t.id })),
+                StepKind::Link if services => {
+                    let phrase = step.say.iter().find(|p| p.key == "link" || p.key == "link.then");
+                    phrase.and_then(|p| {
+                        let Some(export::Arg::Text(name)) = p.args.get("link") else { return None };
+                        let [continent, x, y] = step.world?;
+                        let first = world.links.iter().filter(|l| l.name == *name && l.from.continent == continent as i64)
+                            .min_by(|a,b| ((a.from.x-x).hypot(a.from.y-y)).total_cmp(&(b.from.x-x).hypot(b.from.y-y)))?;
+                        let last = match p.args.get("last") {
+                            Some(export::Arg::Text(name)) => target.and_then(|t| usize::try_from(t.id).ok())
+                                .and_then(|i| world.links.get(i)).filter(|l| l.name == *name)?,
+                            _ => first,
+                        };
+                        Some(RouteStep::Link {
+                            first: LinkRef { name: first.name.clone(), to: first.to_zone },
+                            last: LinkRef { name: last.name.clone(), to: last.to_zone },
+                        })
+                    })
+                },
+                StepKind::Teleport if services => step.world.and_then(|[continent,x,y]| {
+                    self.prepared.model.teleports.iter().find(|t|
+                        t.to.pos.continent == continent as i64 && (t.to.pos.x-x).hypot(t.to.pos.y-y) < 1.0)
+                        .map(|t| RouteStep::Teleport { spell: t.name.clone() })
+                }),
+                StepKind::DeathSkip if services => Some(RouteStep::DeathSkip),
+                StepKind::Abandon if services => quest.map(|quest| RouteStep::Abandon { quest }),
+                StepKind::Grind if services => step.say.iter().find_map(|p| match p.key.as_str() {
+                    "grind" => match p.args.get("level") {
+                        Some(export::Arg::Num(level)) => Some(RouteStep::GrindTo { level: *level }), _ => None,
+                    },
+                    "grind.mobs" | "grind.reputation" => match p.args.get("mobs") {
+                        Some(export::Arg::Num(mobs)) => u32::try_from(*mobs).ok().map(|mobs| RouteStep::Grind { mobs }), _ => None,
+                    },
+                    _ => None,
+                }),
+                StepKind::Train if services => target.map(|t| RouteStep::Train { trainer: t.id }),
+                StepKind::Sell if services => target.map(|t| RouteStep::Sell { vendor: t.id }),
                 StepKind::Hearth => Some(RouteStep::Hearth {
                     recall: step.say.iter().any(|p| p.key.starts_with("recall")),
                 }),

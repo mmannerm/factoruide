@@ -7,6 +7,12 @@ import { useT } from "../i18n";
 
 /** Why a step is not possible or does nothing (`fg_route` editor, English as sent), French key of the catalog. */
 export const REASONS: Record<string, string> = {
+  "profession not planned": "métier non prévu",
+  "unknown profession trainer": "maître de métier inconnu",
+  "profession rank not available": "rang de métier indisponible",
+  "learn earlier profession ranks first": "apprendre les rangs de métier précédents d’abord",
+  "profession ranks already learned": "rangs de métier déjà appris",
+
   "walks through a zone too strong for the character": "la route passe par une zone trop forte pour le personnage",
   "quest not available": "quête indisponible pour ce personnage",
   "unknown flight path": "point de vol inconnu",
@@ -64,6 +70,7 @@ export const KINDS: Record<RouteStep["kind"], { css: string; label: string }> = 
   teleport: { css: "teleport", label: "Téléportation" },
   deathskip: { css: "deathskip", label: "Mort volontaire" },
   train: { css: "train", label: "Entraîneur" },
+  profession: { css: "profession", label: "Entraîneur" },
   sell: { css: "train", label: "Vendeur" },
   abandon: { css: "abandon", label: "Abandonner" },
   grind: { css: "grind", label: "Farmer" },
@@ -113,6 +120,7 @@ export function useNames(catalog: EditCatalog | undefined) {
           return s.spell;
         case "deathskip":
           return t("Mourir et revenir à l'ange de la mort le plus proche");
+        case "profession":
         case "train": {
           const trainer = trainers.get(s.trainer);
           return t("S'entraîner auprès de {name} ({zone})", { name: trainer?.name ?? `#${s.trainer}`, zone: trainer?.zone ?? "?" });
