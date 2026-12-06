@@ -78,7 +78,7 @@ impl Planner<'_> {
                     let q = self.quest(i);
                     if s.accepted[iu] && !s.turned[iu] {
                         if self.quest(i).completion_window.min_level.is_some()
-                            && self.availability().objectives_done(&s, i)
+                            && self.availability().turn_in_ready(&s, i)
                         {
                             let turn = Stop::quest(i, Kind::TurnIn);
                             let gate = self.sim().gate_level(&s, turn);
@@ -279,7 +279,7 @@ impl Planner<'_> {
             let reach = self.quest_reach(s);
             let guarded = |g| self.combat().guard_need(g) > reach;
             if s.accepted[iu] {
-                if self.availability().objectives_done(s, i) {
+                if self.availability().turn_in_ready(s, i) {
                     if !guarded(&self.quest(i).end_guard)
                         && self.sim().gate_level(s, Stop::quest(i, Kind::TurnIn)) <= s.level
                     {
@@ -1104,7 +1104,7 @@ impl Planner<'_> {
             }
             Self::position_of(route, j as u32, Kind::TurnIn).map(|t| t + 1)
         };
-        let all = quest.dependencies().filter_map(done_at).max().unwrap_or(0);
+        let all = quest.pre_all.iter().filter_map(done_at).max().unwrap_or(0);
         let mut any: Vec<usize> = quest.pre_any.iter().filter_map(done_at).collect();
         any.sort_unstable();
         let need = quest.pre_need.max(1);
@@ -1347,7 +1347,7 @@ impl Planner<'_> {
             }
             let q = self.quest(i);
             if s.accepted[iu] {
-                let next = if self.availability().objectives_done(s, i) {
+                let next = if self.availability().turn_in_ready(s, i) {
                     Some(Stop::quest(i, Kind::TurnIn)).filter(|&t| doable(t))
                 } else {
                     (0..q.objectives.len())

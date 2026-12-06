@@ -374,7 +374,7 @@ impl Simulator<'_> {
                                     .all(|o| o.dungeon_of().is_none_or(|d| self.availability().dungeon_allowed(d)))
                                 && at_level()
                         } else {
-                            self.availability().objectives_done(s, i) && at_level()
+                            self.availability().turn_in_ready(s, i) && at_level()
                         };
                         if wanted {
                             best = Some((d, Stop::quest(i, kind), loc));

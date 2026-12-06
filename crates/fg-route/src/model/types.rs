@@ -813,6 +813,8 @@ pub struct QuestOverride {
     pub pre_all: Option<Vec<i64>>,
     /// NPC access requirements checked even for already-accepted, ready quests.
     pub turn_in_after: Option<Vec<i64>>,
+    /// A verified quest may use an imported log when its pickup data is missing.
+    pub allow_log_only: Option<bool>,
     pub pre_any: Option<Vec<i64>>,
     /// How many of `pre_any` the quest needs done (default one).
     pub pre_count: Option<usize>,

@@ -189,7 +189,17 @@ impl QuestBuilder<'_> {
         }
         givers.starts.retain(|l| !self.params.excluded_zones.contains(&l.zone));
         givers.ends.retain(|l| !self.params.excluded_zones.contains(&l.zone));
-        if givers.starts.is_empty() && !givers.ends.is_empty() {
+        if givers.starts.is_empty()
+            && !givers.ends.is_empty()
+            && self
+                .profile
+                .quest_overrides
+                .iter()
+                .rev()
+                .filter(|q| q.id == r.id)
+                .find_map(|q| q.allow_log_only)
+                .unwrap_or(false)
+        {
             let members = self.profile.members_of(r.races, r.classes);
             let participants: Vec<_> = self
                 .starts

@@ -403,6 +403,9 @@ impl Planner<'_> {
                     Kind::Accept if self.availability().blocked(&s, self.quest(stop.index)) => {
                         "exclusive or breadcrumb conflict".to_owned()
                     }
+                    Kind::TurnIn if !self.availability().turn_in_unlocked(&s, stop.index) => {
+                        "turn-in NPC not unlocked".to_owned()
+                    }
                     _ => "not in the right state".to_owned(),
                 };
                 return Some((n, format!("{label}: {reason}")));

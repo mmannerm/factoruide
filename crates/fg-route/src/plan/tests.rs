@@ -1910,3 +1910,51 @@ fn timed_deliveries_defer_automatic_farming() {
         }
     }
 }
+
+#[test]
+fn pylon_npc_unlock_also_blocks_opportunistic_turnins_at_hand() {
+    let mut p = quests_at_start(2);
+    p.params.camp_radius = 100.0;
+    p.model.initial.accepted = vec![1];
+    p.model.quests[1].turn_in_after = vec![p.model.quests[0].id];
+    let route = [
+        Stop::quest(0, Kind::Accept),
+        Stop::quest(0, Kind::TurnIn),
+        Stop::quest(1, Kind::TurnIn),
+    ];
+    let planner = planner(&p);
+    let mut state = planner.sim().start_state(planner.planned(&route));
+    planner.sim().apply(&mut state, route[0], None);
+    assert!(
+        !state.turned[1],
+        "walking to a nearby quest must not turn in the locked collar"
+    );
+    assert!(!planner.availability().turn_in_ready(&state, 1));
+    planner.sim().apply(&mut state, route[1], None);
+    assert!(planner.availability().turn_in_unlocked(&state, 1));
+    planner.sim().apply(&mut state, route[2], None);
+    assert!(state.turned[1]);
+}
+
+#[test]
+fn pylon_npc_unlock_requires_each_member_who_needs_the_turnin() {
+    let mut p = duo(0);
+    let unlock = p.model.quests[0].id;
+    p.model.quests[1].turn_in_after = vec![unlock];
+    p.model.initial.need[1] = 0b11;
+    for (leader, mate, expected) in [(false, true, false), (true, false, false), (true, true, true)] {
+        p.model.initial.completed = Some(if leader {
+            [unlock].into_iter().collect()
+        } else {
+            Default::default()
+        });
+        p.model.initial.mates[0].completed = if mate {
+            [unlock].into_iter().collect()
+        } else {
+            Default::default()
+        };
+        let planner = planner(&p);
+        let state = planner.sim().start_state(planner.planned(&[]));
+        assert_eq!(planner.availability().turn_in_unlocked(&state, 1), expected);
+    }
+}

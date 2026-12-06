@@ -460,7 +460,7 @@ impl Editor {
     pub fn steps(&self, outcome: &PlanOutcome) -> (Vec<RouteStep>, bool) {
         if outcome.explicit {
             let restored = self.restore_rendered_actions(outcome);
-            let rebuilt = restored.len() != outcome.plan.len();
+            let rebuilt = restored != outcome.plan;
             return (self.enter_dungeons(self.migrate_children(restored)), rebuilt);
         }
         let (steps, rebuilt) = if outcome.plan.is_empty() {

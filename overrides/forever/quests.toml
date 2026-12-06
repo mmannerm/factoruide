@@ -226,28 +226,12 @@ objectives = [
 # https://www.wowhead.com/forever/quest=93568/partially-digested-collar#comments
 [[quest]]
 id = 93568
+allow_log_only = true
 turn_in_after = [93394]
 
+# Forlorn Necklace also returns to a temple NPC (Mithera). Its bundled relation
+# has no prerequisite links; enforce temple access without inventing its pickup.
+# https://wowfwiki.com/wiki/Forlorn_Necklace_(quest)
 [[quest]]
-id = 93341 # Forlorn Gardens; temple NPC access also applies to a saved ready quest
-turn_in_after = [93394]
-
-[[quest]]
-id = 93450 # Phantasmal Problems; temple NPC access also applies to a saved ready quest
-turn_in_after = [93394]
-
-[[quest]]
-id = 93546 # Spectral Iron Ore; temple NPC access also applies to a saved ready quest
-turn_in_after = [93394]
-
-[[quest]]
-id = 96060 # Tempered Expectations; temple NPC access also applies to a saved ready quest
-turn_in_after = [93394]
-
-[[quest]]
-id = 99257 # A Heart of Crystal; temple NPC access also applies to a saved ready quest
-turn_in_after = [93394]
-
-[[quest]]
-id = 99258 # Mana Mania; temple NPC access also applies to a saved ready quest
+id = 93609
 turn_in_after = [93394]

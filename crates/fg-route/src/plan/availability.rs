@@ -89,6 +89,10 @@ impl Availability<'_> {
         }) && q.pre_held.iter().all(held)
     }
 
+    pub(crate) fn turn_in_ready(&self, s: &State, i: u32) -> bool {
+        self.objectives_done(s, i) && self.turn_in_unlocked(s, i)
+    }
+
     pub(crate) fn turn_in_unlocked(&self, s: &State, i: u32) -> bool {
         let init = &self.model.initial;
         let need = init.need(i as usize);
@@ -275,12 +279,7 @@ impl Availability<'_> {
                             && self.handed(s, o)
                             && !self.low_combat_left(s, self.quest_at(stop.index), stop.index))
             }
-            Kind::TurnIn => {
-                s.accepted[i]
-                    && !s.turned[i]
-                    && self.objectives_done(s, stop.index)
-                    && self.turn_in_unlocked(s, stop.index)
-            }
+            Kind::TurnIn => s.accepted[i] && !s.turned[i] && self.turn_in_ready(s, stop.index),
             Kind::LearnFlight => s.known & (1u128 << i) == 0,
             // A group bound apart binds anywhere, even where the character is.
             Kind::Bind => (s.bind != i || s.hearth_ready.is_infinite()) && i != self.model.start_inn,

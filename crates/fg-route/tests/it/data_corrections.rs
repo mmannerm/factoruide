@@ -1086,7 +1086,7 @@ fn pylon_unlock_keeps_logged_collar_through_planning_and_editor_save() {
         legacy.plan.retain(|s| !matches!(s, RouteStep::TurnIn { quest: 93568 }));
         legacy.plan.insert(0, RouteStep::Abandon { quest: 93568 });
         let (restored, rebuilt) = editor.steps(&legacy);
-        assert!(rebuilt || restored != legacy.plan);
+        assert!(rebuilt);
         assert_eq!(
             restored
                 .iter()
@@ -1158,15 +1158,18 @@ fn pylon_unlock_keeps_logged_collar_through_planning_and_editor_save() {
             early.insert(0, turnin);
             let report = editor.simulate(&early, &Names::new("enUS"));
             assert!(report.errors > 0);
+            assert_eq!(report.steps[0].reason, Some("turn-in NPC not unlocked"));
             assert!(editor.save(&early, vec![]).is_err());
-            let mut repairs = out.plan.clone();
-            let objectives: Vec<_> = repairs
-                .iter()
-                .enumerate()
-                .filter_map(|(i, s)| matches!(s, RouteStep::Objective { quest: 96018, .. }).then_some(i))
-                .collect();
-            repairs.swap(objectives[0], objectives[1]);
-            assert!(editor.save(&repairs, vec![]).is_err());
+            for wrong in [1, 2] {
+                let mut repairs = out.plan.clone();
+                let objectives: Vec<_> = repairs
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, s)| matches!(s, RouteStep::Objective { quest: 96018, .. }).then_some(i))
+                    .collect();
+                repairs.swap(objectives[0], objectives[wrong]);
+                assert!(editor.save(&repairs, vec![]).is_err());
+            }
         }
     }
 }
@@ -1185,19 +1188,23 @@ fn pylon_collar_missing_pickup_is_not_invented_for_a_fresh_character() {
 }
 
 #[test]
-fn pylon_temple_npcs_require_unlock_even_for_ready_imported_quests() {
+fn pylon_temple_quest_access_is_covered_by_pickup_or_turnin_dependencies() {
     let conn = database_of("forever");
     let ov = overrides(Edition::Forever);
-    for id in [93341, 93450, 93546, 96060, 99257, 99258, 93568] {
-        let mut req = request(&json!([]));
-        req.race = "skyborne_horde".into();
-        req.class = "shaman".into();
-        req.from_level = 47;
-        req.to_level = 48;
-        req.start=Some(serde_json::from_value(json!({"level":47,"position":{"map":2652,"x":47.46,"y":65.63},"completed":[],"log":[{"id":id,"complete":true}]})).unwrap());
-        let editor = Editor::open(&conn, &ov, &req, None).unwrap();
-        let report = editor.simulate(&[RouteStep::TurnIn { quest: id }], &Names::new("enUS"));
-        assert!(report.errors > 0, "NPC should be locked for {id}");
+    // Actual temple quest NPCs; Mordent is outside, Kirandis receives the unlock itself.
+    let ids:Vec<i64>=conn.prepare("SELECT DISTINCT quest_id FROM m_quest_relation WHERE entity_type='npc' AND entity_id IN (254578,254656,254717,255385,255486)").unwrap().query_map([],|r|r.get(0)).unwrap().collect::<Result<_,_>>().unwrap();
+    assert!(ids.contains(&93568) && ids.contains(&93594));
+    for id in ids.into_iter().filter(|id| *id != 93394) {
+        let ancestors:Vec<i64>=conn.prepare("WITH RECURSIVE deps(id) AS (SELECT other_id FROM m_quest_link WHERE quest_id=?1 AND kind IN ('pre_all','pre_any') UNION SELECT l.other_id FROM m_quest_link l JOIN deps d ON l.quest_id=d.id WHERE l.kind IN ('pre_all','pre_any')) SELECT id FROM deps").unwrap().query_map([id],|r|r.get(0)).unwrap().collect::<Result<_,_>>().unwrap();
+        let turnin = ov
+            .quest_overrides
+            .iter()
+            .filter(|q| q.id == id)
+            .any(|q| q.turn_in_after.as_ref().is_some_and(|p| p.contains(&93394)));
+        assert!(
+            ancestors.contains(&93394) || turnin,
+            "Temple quest {id} has no unlock dependency"
+        );
     }
 }
 

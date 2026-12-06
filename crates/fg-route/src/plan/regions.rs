@@ -166,7 +166,7 @@ impl Planner<'_> {
         if !s.accepted[iu] || s.turned[iu] {
             return None;
         }
-        if self.availability().objectives_done(s, i) {
+        if self.availability().turn_in_ready(s, i) {
             let stop = Stop::quest(i, Kind::TurnIn);
             return (self.near_group(s, stop, group) && self.sim().gate_level(s, stop) <= s.level).then_some(stop);
         }
@@ -265,7 +265,7 @@ impl Planner<'_> {
                 if s.turned[iu] || !s.accepted[iu] {
                     continue;
                 }
-                if self.availability().objectives_done(s, i) {
+                if self.availability().turn_in_ready(s, i) {
                     let stop = Stop::quest(i, Kind::TurnIn);
                     // Not among mobs too strong yet (`gate_level`): later, from another group.
                     if (groups.of_quest[iu] == g || self.near_group(s, stop, group))

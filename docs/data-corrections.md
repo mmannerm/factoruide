@@ -104,8 +104,9 @@ The live player report (2026-12-05) and [collar quest comments](https://www.wowh
 agree that Liranne and the temple NPCs remain inaccessible until the pylon chain ends with
 Meeting the Magister #93394. The collar #93568 may already be accepted and ready beforehand;
 `turn_in_after` represents the separate NPC access requirement. The other temple quest lines
-already have pickup dependencies on #93394 in the bundled data; their ready saved turn-ins
-also retain the access requirement. Mordent and Meeting the Magister itself are not gated by
+already have pickup dependencies on #93394 in the bundled data; those existing chains remain unchanged. Forlorn Necklace #93609 also ends at a temple NPC
+but lacks bundled prerequisite links, so its turn-in requires #93394 too. Its unsupported
+pickup is not invented. Mordent and Meeting the Magister itself are not gated by
 that completion, avoiding a circular unlock.
 
 [Powering the Pylons #96018](https://warcraft.wiki.gg/wiki/Powering_the_Pylons) needs the Mana

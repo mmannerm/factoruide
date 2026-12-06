@@ -21,7 +21,8 @@ is loaded, including after a refresh.
 pickup prerequisites. These dependencies participate in selection and scheduling and are
 checked during replay even for a ready imported quest. Forever's pylon repairs use objective
 ordering to require the Mana Sieve first; the temple turn-ins require Meeting the Magister.
-A saved log can retain a quest whose pickup source is missing, but cannot authorize a new
+An explicit `allow_log_only` correction lets a saved log retain a quest whose pickup source
+is missing (currently only the Forever collar), but cannot authorize a new
 pickup or reacceptance after abandonment. The editor recovers deployed rendered-only turn-ins
 for these log-only quests, then validates them normally; it does not fabricate quest completion.
 Availability, exclusivity and child links come from the database. Quest `interactions` specify
