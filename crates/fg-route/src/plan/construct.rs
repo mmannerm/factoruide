@@ -1030,13 +1030,7 @@ impl Planner<'_> {
             next = at + 1;
         }
         next = after_children(route, None, next);
-        for id in &quest.turn_in_after {
-            if let Some(&j) = self.model.index.get(id)
-                && let Some(t) = Self::position_of(route, j as u32, Kind::TurnIn)
-            {
-                next = next.max(t + 1);
-            }
-        }
+        next = next.max(self.after_turn_in_unlocks(route, q));
         let at = place(route, &quest.ends[0].pos, next).max(next);
         route.insert(at, Stop::quest(q, Kind::TurnIn));
         // This quest is a child of a parent already in the route: the parent's stops after the
@@ -1089,6 +1083,19 @@ impl Planner<'_> {
     fn done_at_start(&self, q: u32, k: usize) -> bool {
         (self.model.initial.progress.iter())
             .any(|&(i, o, share)| i == q as usize && usize::from(o) == k && share >= 1.0)
+    }
+
+    /// NPC access constrains the turn-in, including for quests already in the log.
+    fn after_turn_in_unlocks(&self, route: &[Stop], q: u32) -> usize {
+        self.quest(q)
+            .turn_in_after
+            .iter()
+            .filter_map(|id| {
+                let &j = self.model.index.get(id)?;
+                Self::position_of(route, j as u32, Kind::TurnIn).map(|at| at + 1)
+            })
+            .max()
+            .unwrap_or(0)
     }
 
     /// The first index of `route` where quest `q` may be taken as far as its prerequisites go:
@@ -1211,7 +1218,8 @@ impl Planner<'_> {
             at = nearest(places, &quest.objectives[k].loc.pos, at + 1).max(at + 1);
             put(route, levels, places, at, Stop::quest(q, Kind::Objective(k as u8)));
         }
-        at = nearest(places, &quest.ends[0].pos, at + 1).max(at + 1);
+        let turnin_from = (at + 1).max(self.after_turn_in_unlocks(route, q));
+        at = nearest(places, &quest.ends[0].pos, turnin_from).max(turnin_from);
         put(route, levels, places, at, Stop::quest(q, Kind::TurnIn));
         first
     }

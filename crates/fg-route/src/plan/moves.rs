@@ -196,7 +196,7 @@ impl Planner<'_> {
         let mut first = first_gone;
         for (&q, &level) in added.iter().zip(&at_level) {
             let quest = self.quest(q);
-            let after_prerequisites = (quest.dependencies().chain(&quest.pre_any).chain(&quest.pre_held))
+            let after_prerequisites = (quest.pre_all.iter().chain(&quest.pre_any).chain(&quest.pre_held))
                 .filter_map(|id| self.model.index.get(id))
                 .filter_map(|&p| Self::position_of(route, p as u32, Kind::TurnIn))
                 .map(|at| at + 1)

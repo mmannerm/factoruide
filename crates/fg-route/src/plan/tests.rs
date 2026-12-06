@@ -1913,11 +1913,17 @@ fn timed_deliveries_defer_automatic_farming() {
 
 #[test]
 fn pylon_npc_unlock_also_blocks_opportunistic_turnins_at_hand() {
-    let mut p = quests_at_start(2);
+    let mut p = quests_at_start(3);
     p.params.camp_radius = 100.0;
     p.model.initial.accepted = vec![1];
     p.model.quests[1].turn_in_after = vec![p.model.quests[0].id];
+    // Visit a third quest at the collar NPC while the unlock NPC is far away.
+    // Otherwise at-hand would legitimately finish the empty unlock quest first.
+    p.model.quests[0].starts[0].pos.x += 1000.0;
+    p.model.quests[0].ends[0].pos.x += 1000.0;
     let route = [
+        Stop::quest(2, Kind::Accept),
+        Stop::quest(2, Kind::TurnIn),
         Stop::quest(0, Kind::Accept),
         Stop::quest(0, Kind::TurnIn),
         Stop::quest(1, Kind::TurnIn),
@@ -1925,14 +1931,18 @@ fn pylon_npc_unlock_also_blocks_opportunistic_turnins_at_hand() {
     let planner = planner(&p);
     let mut state = planner.sim().start_state(planner.planned(&route));
     planner.sim().apply(&mut state, route[0], None);
+    assert!(!state.turned[0]);
     assert!(
         !state.turned[1],
         "walking to a nearby quest must not turn in the locked collar"
     );
+    assert!(planner.availability().objectives_done(&state, 1));
     assert!(!planner.availability().turn_in_ready(&state, 1));
-    planner.sim().apply(&mut state, route[1], None);
+    for stop in &route[1..4] {
+        planner.sim().apply(&mut state, *stop, None);
+    }
     assert!(planner.availability().turn_in_unlocked(&state, 1));
-    planner.sim().apply(&mut state, route[2], None);
+    planner.sim().apply(&mut state, route[4], None);
     assert!(state.turned[1]);
 }
 
@@ -1957,4 +1967,28 @@ fn pylon_npc_unlock_requires_each_member_who_needs_the_turnin() {
         let state = planner.sim().start_state(planner.planned(&[]));
         assert_eq!(planner.availability().turn_in_unlocked(&state, 1), expected);
     }
+}
+
+#[test]
+fn pylon_turnin_dependency_bounds_leveled_insertion_without_delaying_pickup() {
+    let mut p = quests_at_start(3);
+    p.model.quests[2].turn_in_after = vec![p.model.quests[0].id];
+    // The pickup is nearest the first action, while the unlock is later in the route.
+    p.model.quests[0].starts[0].pos.x += 1000.0;
+    p.model.quests[0].ends[0].pos.x += 1000.0;
+    let planner = planner(&p);
+    let mut route = vec![
+        Stop::quest(1, Kind::Accept),
+        Stop::quest(1, Kind::TurnIn),
+        Stop::quest(0, Kind::Accept),
+        Stop::quest(0, Kind::TurnIn),
+    ];
+    let state = planner.sim().start_state(planner.planned(&route));
+    let mut levels = vec![1; route.len()];
+    let mut places = route.iter().map(|s| planner.sim().pos_from_start(&state, *s)).collect();
+    planner.insert_quest_leveled(&mut route, &mut levels, &mut places, &state, 2);
+    let at = |q, k| route.iter().position(|s| *s == Stop::quest(q, k)).unwrap();
+    assert!(at(2, Kind::Accept) < at(0, Kind::TurnIn));
+    assert!(at(2, Kind::TurnIn) > at(0, Kind::TurnIn));
+    assert!(planner.simulate_full(&route, None).is_some());
 }
