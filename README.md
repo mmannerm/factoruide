@@ -343,7 +343,8 @@ immediately above the gray cutoff. This uses the objective's mob level, includin
 item-drop sources, rather than the quest level. Dungeon objectives, required quests, transport unlocks
 and their prerequisites remain eligible; completed objectives and noncombat turn-ins are retained. `keep_gray` opts out for
 completionist runs. Optional chains can be skipped even when later steps have
-higher-level mobs. Explicit editor replay preserves previously saved guides.
+higher-level mobs. Required combat prefers a reachable non-low source when available.
+Explicit editor replay preserves previously saved guides.
 
 ## License
 

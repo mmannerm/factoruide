@@ -190,7 +190,14 @@ impl Availability<'_> {
     /// The model's selected mob level, not the quest's advertised level. Unknown levels
     /// are not evidence of low-level combat. Noncombat pickups and ready turn-ins stay.
     pub(crate) fn low_combat_at(&self, s: &State, quest: u32, o: &Objective) -> bool {
-        !self.keep_low_combat(self.quest_at(quest))
+        !self.keep_low_combat(self.quest_at(quest)) && self.low_combat_spot(s, o)
+    }
+
+    /// Required work stays possible, but uses a non-low source when one is reachable.
+    pub(crate) fn low_combat_spot(&self, s: &State, o: &Objective) -> bool {
+        !self.replaying
+            && !self.explicit
+            && !self.params.keep_gray
             && o.dungeon_of().is_none()
             && o.kills > 0.0
             && Self::low_mob(s.level, o.mob_level)

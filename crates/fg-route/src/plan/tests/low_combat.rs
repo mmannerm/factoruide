@@ -229,3 +229,24 @@ fn transport_unlock_prerequisites_remain_available_without_becoming_mandatory() 
     assert!(plan.availability().can_accept(&s, 0));
     assert!(!plan.availability().can_accept(&s, 2));
 }
+
+#[test]
+fn required_materials_prefer_reachable_non_low_sources_without_blocking_the_quest() {
+    let mut p = scenario(46, 39);
+    p.model.quests[0].mandatory = true;
+    let o = &mut p.model.quests[0].objectives[0];
+    let mut alt = o.clone();
+    alt.mob_level = 42.0;
+    alt.loc.pos.x += 1000.0;
+    o.alts.push(alt);
+    let plan = planner(&p);
+    let mut s = plan.sim().initial_state();
+    s.spot = Some((0, 0, 0));
+    assert!(plan.availability().can_accept(&s, 0));
+    assert_eq!(plan.sim().spot(&s, 0, 0).mob_level, 42.0);
+    drop(plan);
+    p.model.quests[0].objectives[0].alts.clear();
+    let plan = planner(&p);
+    assert!(plan.availability().can_accept(&plan.sim().initial_state(), 0));
+    assert_eq!(plan.sim().spot(&plan.sim().initial_state(), 0, 0).mob_level, 39.0);
+}
