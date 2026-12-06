@@ -85,7 +85,7 @@ fn followers(model: &Model) -> Vec<Vec<u32>> {
     let mut out = vec![Vec::new(); model.quests.len()];
     for (f, q) in model.quests.iter().enumerate() {
         let handing = q.objectives.iter().flat_map(|o| &o.handed_by);
-        for id in q.pre_all.iter().chain(&q.pre_any).chain(&q.pre_held).chain(handing) {
+        for id in q.dependencies().chain(&q.pre_any).chain(&q.pre_held).chain(handing) {
             if let Some(&i) = model.index.get(id)
                 && i != f
                 && !out[i].contains(&(f as u32))
@@ -185,7 +185,7 @@ fn transport_quests(model: &Model, world: &crate::world::World) -> Vec<bool> {
         keep[i] = true;
         let q = &model.quests[i];
         let handed = q.objectives.iter().flat_map(|o| &o.handed_by);
-        for id in q.pre_all.iter().chain(&q.pre_any).chain(&q.pre_held).chain(handed) {
+        for id in q.dependencies().chain(&q.pre_any).chain(&q.pre_held).chain(handed) {
             if let Some(&j) = model.index.get(id) {
                 pending.push(j);
             }

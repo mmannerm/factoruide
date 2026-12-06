@@ -1056,3 +1056,165 @@ fn strange_pylons_keeps_live_objective_slots_and_remaining_visits() {
     assert_eq!(steps.iter().filter(|s| s.kind == StepKind::TurnIn).count(), 1);
     assert_eq!(steps.last().unwrap().kind, StepKind::TurnIn);
 }
+
+#[test]
+fn pylon_unlock_keeps_logged_collar_through_planning_and_editor_save() {
+    use fg_route::{export::StepKind, model::GuideObjective};
+    let conn = database_of("forever");
+    let ov = overrides(Edition::Forever);
+    for unlocked in [false, true] {
+        let mut req = request(&json!([]));
+        req.race = "skyborne_horde".into();
+        req.class = "shaman".into();
+        req.from_level = 47;
+        req.to_level = 47;
+        req.objectives = vec![GuideObjective::Quest(93568)];
+        req.start = Some(
+            serde_json::from_value(json!({
+                "level":47, "position":{"map":2652,"x":47.46,"y":65.63},
+                "completed": if unlocked {vec![92914,96010,96018,93016,93394]} else {vec![92914]},
+                "log":[{"id":93568,"complete":true}, {"id":96010,"complete":true}]
+            }))
+            .unwrap(),
+        );
+        let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+        let editor = Editor::open(&conn, &ov, &req, None).unwrap();
+        let saved = editor.save(&out.plan, vec![]).unwrap();
+        // The installed workaround had a rendered collar turn-in but no editable plan
+        // step, and its hidden plan still abandoned the unsupported quest.
+        let mut legacy = saved.clone();
+        legacy.plan.retain(|s| !matches!(s, RouteStep::TurnIn { quest: 93568 }));
+        legacy.plan.insert(0, RouteStep::Abandon { quest: 93568 });
+        let (restored, rebuilt) = editor.steps(&legacy);
+        assert!(rebuilt || restored != legacy.plan);
+        assert_eq!(
+            restored
+                .iter()
+                .filter(|s| matches!(s, RouteStep::TurnIn { quest: 93568 }))
+                .count(),
+            1
+        );
+        assert!(
+            !restored
+                .iter()
+                .any(|s| matches!(s, RouteStep::Abandon { quest: 93568 }))
+        );
+        let migrated = editor.save(&restored, vec![]).unwrap();
+        assert!(
+            migrated
+                .route
+                .steps
+                .iter()
+                .any(|s| s.quest == Some(93568) && s.kind == StepKind::TurnIn)
+        );
+        // Intentionally removing the rendered step as well must stay removed.
+        let mut removed = legacy.clone();
+        removed.route.steps.retain(|s| s.quest != Some(93568));
+        assert!(
+            !editor
+                .steps(&removed)
+                .0
+                .iter()
+                .any(|s| matches!(s, RouteStep::TurnIn { quest: 93568 }))
+        );
+        let reopened: Vec<RouteStep> = serde_json::from_value(serde_json::to_value(&saved.plan).unwrap()).unwrap();
+        let again = editor.save(&reopened, vec![]).unwrap();
+        let steps = &again.route.steps;
+        let collar = steps
+            .iter()
+            .position(|s| s.quest == Some(93568) && s.kind == StepKind::TurnIn)
+            .unwrap();
+        assert_eq!(steps[collar].target.as_ref().unwrap().id, 255385);
+        assert!(
+            !steps.iter().any(|s| s.quest == Some(93568)
+                && matches!(s.kind, StepKind::Accept | StepKind::Abandon | StepKind::Objective))
+        );
+        if unlocked {
+            assert!(!steps.iter().any(|s| s.quest == Some(93394)));
+        } else {
+            let ends: Vec<_> = [96010, 96018, 93016, 93394, 93568]
+                .iter()
+                .map(|id| {
+                    steps
+                        .iter()
+                        .position(|s| s.quest == Some(*id) && s.kind == StepKind::TurnIn)
+                        .unwrap()
+                })
+                .collect();
+            assert!(ends.windows(2).all(|w| w[0] < w[1]));
+            let slots: Vec<_> = steps
+                .iter()
+                .filter(|s| s.quest == Some(96018) && s.kind == StepKind::Objective)
+                .map(|s| s.slot.unwrap())
+                .collect();
+            assert_eq!(slots.len(), 3);
+            assert_eq!(slots[0], 1);
+            let mut early = out.plan.clone();
+            let i = early
+                .iter()
+                .position(|s| matches!(s, RouteStep::TurnIn { quest: 93568 }))
+                .unwrap();
+            let turnin = early.remove(i);
+            early.insert(0, turnin);
+            let report = editor.simulate(&early, &Names::new("enUS"));
+            assert!(report.errors > 0);
+            assert!(editor.save(&early, vec![]).is_err());
+            let mut repairs = out.plan.clone();
+            let objectives: Vec<_> = repairs
+                .iter()
+                .enumerate()
+                .filter_map(|(i, s)| matches!(s, RouteStep::Objective { quest: 96018, .. }).then_some(i))
+                .collect();
+            repairs.swap(objectives[0], objectives[1]);
+            assert!(editor.save(&repairs, vec![]).is_err());
+        }
+    }
+}
+
+#[test]
+fn pylon_collar_missing_pickup_is_not_invented_for_a_fresh_character() {
+    let conn = database_of("forever");
+    let ov = overrides(Edition::Forever);
+    let mut req = request(&json!([93568]));
+    req.race = "skyborne_horde".into();
+    req.class = "shaman".into();
+    req.from_level = 47;
+    req.to_level = 48;
+    let error = job::prepare(&conn, &ov, &req, &|_| {}).err().unwrap();
+    assert!(format!("{error:#}").contains("no reachable quest giver"));
+}
+
+#[test]
+fn pylon_temple_npcs_require_unlock_even_for_ready_imported_quests() {
+    let conn = database_of("forever");
+    let ov = overrides(Edition::Forever);
+    for id in [93341, 93450, 93546, 96060, 99257, 99258, 93568] {
+        let mut req = request(&json!([]));
+        req.race = "skyborne_horde".into();
+        req.class = "shaman".into();
+        req.from_level = 47;
+        req.to_level = 48;
+        req.start=Some(serde_json::from_value(json!({"level":47,"position":{"map":2652,"x":47.46,"y":65.63},"completed":[],"log":[{"id":id,"complete":true}]})).unwrap());
+        let editor = Editor::open(&conn, &ov, &req, None).unwrap();
+        let report = editor.simulate(&[RouteStep::TurnIn { quest: id }], &Names::new("enUS"));
+        assert!(report.errors > 0, "NPC should be locked for {id}");
+    }
+}
+
+#[test]
+fn pylon_collar_log_evidence_cannot_authorize_reaccepting_after_abandon() {
+    let conn = database_of("forever");
+    let ov = overrides(Edition::Forever);
+    let mut req = request(&json!([]));
+    req.race = "skyborne_horde".into();
+    req.class = "shaman".into();
+    req.from_level = 47;
+    req.to_level = 48;
+    req.start = Some(
+        serde_json::from_value(json!({"level":47,"completed":[93394],"log":[{"id":93568,"complete":true}]})).unwrap(),
+    );
+    let ed = Editor::open(&conn, &ov, &req, None).unwrap();
+    let plan: Vec<RouteStep> =
+        serde_json::from_value(json!([{"kind":"abandon","quest":93568},{"kind":"accept","quest":93568}])).unwrap();
+    assert!(ed.simulate(&plan, &Names::new("enUS")).errors > 0);
+}

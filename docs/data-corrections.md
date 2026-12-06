@@ -97,3 +97,18 @@ for Lightforge Ingots (#526): it follows The Lost Ingots (#324), rather than rep
 The Forever regression tests reject taking #526 before #324, allow it afterwards, and allow
 requiring both quests together. Classic and TBC still reject #526 when #324 is completed.
 No runtime override restores the older Forever alternative.
+
+### Shen'dralas pylon access
+
+The live player report (2026-12-05) and [collar quest comments](https://www.wowhead.com/forever/quest=93568/partially-digested-collar#comments)
+agree that Liranne and the temple NPCs remain inaccessible until the pylon chain ends with
+Meeting the Magister #93394. The collar #93568 may already be accepted and ready beforehand;
+`turn_in_after` represents the separate NPC access requirement. The other temple quest lines
+already have pickup dependencies on #93394 in the bundled data; their ready saved turn-ins
+also retain the access requirement. Mordent and Meeting the Magister itself are not gated by
+that completion, avoiding a circular unlock.
+
+[Powering the Pylons #96018](https://warcraft.wiki.gg/wiki/Powering_the_Pylons) needs the Mana
+Sieve before repairing either pylon. Objective ordering retains the original quest-log slots.
+The bundled data has no supported collar pickup: a logged quest can be completed, but a fresh
+character cannot be routed to an invented giver or assumed drop. No drop-rate estimate is added.

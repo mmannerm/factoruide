@@ -44,7 +44,7 @@ impl Requirements<'_> {
         {
             bail!("quest {} ({id}) conflicts with quest {other}", q.name);
         }
-        for &pre in q.pre_all.iter().chain(&q.pre_held) {
+        for &pre in q.dependencies().chain(&q.pre_held) {
             self.add(pre, selected, visiting)
                 .with_context(|| format!("{} ({id}) needs {pre}", q.name))?;
         }

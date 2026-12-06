@@ -219,3 +219,35 @@ objectives = [
   { type = "trigger", text = "Eastern pylon found", seconds = 5.0, at = { zone = 16651, x = 73.5, y = 23.0 } },
   { type = "trigger", text = "Temple pylon found", seconds = 5.0, at = { zone = 16651, x = 47.4, y = 77.7 } },
 ]
+
+# The collar can be accepted before the temple NPCs stop phasing, but Liranne
+# cannot take it until the full pylon chain is finished. Do not make this a
+# pickup prerequisite. Live player confirmation 2026-12-05, corroborated by:
+# https://www.wowhead.com/forever/quest=93568/partially-digested-collar#comments
+[[quest]]
+id = 93568
+turn_in_after = [93394]
+
+[[quest]]
+id = 93341 # Forlorn Gardens; temple NPC access also applies to a saved ready quest
+turn_in_after = [93394]
+
+[[quest]]
+id = 93450 # Phantasmal Problems; temple NPC access also applies to a saved ready quest
+turn_in_after = [93394]
+
+[[quest]]
+id = 93546 # Spectral Iron Ore; temple NPC access also applies to a saved ready quest
+turn_in_after = [93394]
+
+[[quest]]
+id = 96060 # Tempered Expectations; temple NPC access also applies to a saved ready quest
+turn_in_after = [93394]
+
+[[quest]]
+id = 99257 # A Heart of Crystal; temple NPC access also applies to a saved ready quest
+turn_in_after = [93394]
+
+[[quest]]
+id = 99258 # Mana Mania; temple NPC access also applies to a saved ready quest
+turn_in_after = [93394]

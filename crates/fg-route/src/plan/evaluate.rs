@@ -441,6 +441,7 @@ impl Planner<'_> {
     pub(crate) fn why_invalid(&self, s: &State, stop: Stop) -> &'static str {
         let i = stop.index as usize;
         match stop.kind {
+            Kind::Accept if self.quest(stop.index).log_only => "no known pickup; imported log only",
             Kind::Accept if s.turned[i] => "already turned in",
             Kind::Accept if s.accepted[i] => "already in the log",
             Kind::Accept if s.log >= self.params.quest_log_size => "quest log full",
@@ -460,6 +461,7 @@ impl Planner<'_> {
             Kind::Objective(_) | Kind::TurnIn if !s.accepted[i] => "quest not accepted",
             Kind::Objective(_) | Kind::TurnIn if s.turned[i] => "already turned in",
             Kind::Objective(_) => "objective done in a dungeon run",
+            Kind::TurnIn if !self.availability().turn_in_unlocked(s, stop.index) => "turn-in NPC not unlocked",
             Kind::TurnIn => "objectives not done",
             Kind::LearnFlight => "flight path already known",
             Kind::Bind => "hearthstone already bound there",

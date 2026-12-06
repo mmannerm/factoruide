@@ -89,6 +89,16 @@ impl Availability<'_> {
         }) && q.pre_held.iter().all(held)
     }
 
+    pub(crate) fn turn_in_unlocked(&self, s: &State, i: u32) -> bool {
+        let init = &self.model.initial;
+        let need = init.need(i as usize);
+        self.quest_at(i).turn_in_after.iter().all(|id| {
+            (0..=init.mates.len())
+                .filter(|m| need & (1 << m) != 0)
+                .all(|m| init.done_by(m, *id) || self.model.index.get(id).is_some_and(|&j| s.rewarded(j)))
+        })
+    }
+
     pub(crate) fn blocked(&self, s: &State, q: &Quest) -> bool {
         // A quest given up no longer holds its exclusive group.
         // In a group, one done before the route closes it to that member only (`Initial::need`).
@@ -110,7 +120,8 @@ impl Availability<'_> {
 
     pub(crate) fn can_accept(&self, s: &State, i: u32) -> bool {
         let q = self.quest_at(i);
-        !s.accepted[i as usize]
+        !q.log_only
+            && !s.accepted[i as usize]
             && !s.turned[i as usize]
             && s.log < self.params.quest_log_size
             && self.prereqs_met(s, i)
@@ -264,7 +275,12 @@ impl Availability<'_> {
                             && self.handed(s, o)
                             && !self.low_combat_left(s, self.quest_at(stop.index), stop.index))
             }
-            Kind::TurnIn => s.accepted[i] && !s.turned[i] && self.objectives_done(s, stop.index),
+            Kind::TurnIn => {
+                s.accepted[i]
+                    && !s.turned[i]
+                    && self.objectives_done(s, stop.index)
+                    && self.turn_in_unlocked(s, stop.index)
+            }
             Kind::LearnFlight => s.known & (1u128 << i) == 0,
             // A group bound apart binds anywhere, even where the character is.
             Kind::Bind => (s.bind != i || s.hearth_ready.is_infinite()) && i != self.model.start_inn,
@@ -295,7 +311,7 @@ impl Availability<'_> {
                 }
                 // A quest needing any of several still has the others.
                 let fq = self.quest_at(f);
-                let needs_it = (fq.pre_all.iter().chain(&fq.pre_held))
+                let needs_it = (fq.dependencies().chain(&fq.pre_held))
                     .any(|id| self.model.index.get(id) == Some(&(i as usize)))
                     || {
                         // Still enough of the others in the route without the chain's quests.

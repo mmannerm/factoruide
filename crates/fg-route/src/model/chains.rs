@@ -56,7 +56,7 @@ pub(super) fn chain_values(quests: &[Quest], index: &FxHashMap<i64, usize>, work
     }
     let mut dependents: Vec<Vec<usize>> = vec![Vec::new(); quests.len()];
     for (i, q) in quests.iter().enumerate() {
-        for p in q.pre_all.iter().chain(&q.pre_any).chain(&q.pre_held) {
+        for p in q.dependencies().chain(&q.pre_any).chain(&q.pre_held) {
             // Only local follow-ups: given near where the previous step is turned in.
             if let Some(&j) = index.get(p) {
                 let near = quests[j]
@@ -95,7 +95,7 @@ pub(super) fn chain_tops(quests: &[Quest], index: &FxHashMap<i64, usize>) -> Vec
     }
     let mut next: Vec<Vec<usize>> = vec![Vec::new(); quests.len()];
     for (i, q) in quests.iter().enumerate() {
-        for p in q.pre_all.iter().chain(&q.pre_any).chain(&q.pre_held) {
+        for p in q.dependencies().chain(&q.pre_any).chain(&q.pre_held) {
             if let Some(&j) = index.get(p) {
                 next[j].push(i);
             }
@@ -122,7 +122,7 @@ impl ClassChain {
         let index: HashMap<i64, usize> = quests.iter().enumerate().map(|(i, q)| (q.id, i)).collect();
         let needed = |q: &Quest| -> Vec<i64> {
             let only_one = q.pre_any.iter().filter(|_| q.pre_any.len() == 1);
-            q.pre_all.iter().chain(only_one).chain(&q.pre_held).copied().collect()
+            q.dependencies().chain(only_one).chain(&q.pre_held).copied().collect()
         };
         let mut path = vec![self.last];
         let mut k = 0;
@@ -133,7 +133,7 @@ impl ClassChain {
                     let needs = |p: &i64| *p == id;
                     q.mandatory
                         && !path.contains(&f)
-                        && q.pre_all.iter().chain(&q.pre_any).chain(&q.pre_held).any(needs)
+                        && q.dependencies().chain(&q.pre_any).chain(&q.pre_held).any(needs)
                 });
                 if quests[j].mandatory && !path.contains(&j) && !elsewhere {
                     path.push(j);
@@ -314,7 +314,7 @@ pub(super) fn default_completion_windows(quests: &mut [Quest], profile: &Profile
             }
             let q = &quests[k];
             let only_one = q.pre_any.iter().filter(|_| q.pre_any.len() == 1);
-            let needed: Vec<i64> = q.pre_all.iter().chain(only_one).chain(&q.pre_held).copied().collect();
+            let needed: Vec<i64> = q.dependencies().chain(only_one).chain(&q.pre_held).copied().collect();
             stack.extend(
                 needed
                     .iter()
@@ -335,7 +335,14 @@ pub(super) fn require_prerequisites(quests: &mut [Quest]) {
         let any: Vec<usize> = quests[i].pre_any.iter().filter_map(|p| pos.get(p).copied()).collect();
         let only = (any.len() == 1 && quests[i].pre_need <= 1).then(|| quests[any[0]].id);
         let held = quests[i].pre_held.clone();
-        for p in quests[i].pre_all.clone().into_iter().chain(held).chain(only) {
+        for p in quests[i]
+            .dependencies()
+            .copied()
+            .collect::<Vec<_>>()
+            .into_iter()
+            .chain(held)
+            .chain(only)
+        {
             if let Some(&j) = pos.get(&p)
                 && !quests[j].mandatory
             {
@@ -390,7 +397,7 @@ pub(super) fn release_impossible_class_quests(
                 continue;
             }
             let satisfied = |p: &i64| doable.contains(p) || known.contains(p) || completed.contains(p);
-            let blocked = q.pre_all.iter().any(|p| !satisfied(p))
+            let blocked = q.dependencies().any(|p| !satisfied(p))
                 || q.pre_held.iter().any(|p| !doable.contains(p) || completed.contains(p))
                 || (!q.pre_any.is_empty()
                     && q.pre_any.iter().filter(|p| satisfied(p)).count() < q.pre_need.min(q.pre_any.len()));

@@ -849,7 +849,7 @@ impl Planner<'_> {
                 return 0;
             }
             let q = &quests[i];
-            let d = (q.pre_all.iter().chain(&q.pre_any))
+            let d = (q.dependencies().chain(&q.pre_any))
                 .filter_map(|p| index.get(p))
                 .map(|&j| of(j, quests, index, depth, seen + 1) + 1)
                 .max()
@@ -1030,6 +1030,13 @@ impl Planner<'_> {
             next = at + 1;
         }
         next = after_children(route, None, next);
+        for id in &quest.turn_in_after {
+            if let Some(&j) = self.model.index.get(id)
+                && let Some(t) = Self::position_of(route, j as u32, Kind::TurnIn)
+            {
+                next = next.max(t + 1);
+            }
+        }
         let at = place(route, &quest.ends[0].pos, next).max(next);
         route.insert(at, Stop::quest(q, Kind::TurnIn));
         // This quest is a child of a parent already in the route: the parent's stops after the
@@ -1097,7 +1104,7 @@ impl Planner<'_> {
             }
             Self::position_of(route, j as u32, Kind::TurnIn).map(|t| t + 1)
         };
-        let all = quest.pre_all.iter().filter_map(done_at).max().unwrap_or(0);
+        let all = quest.dependencies().filter_map(done_at).max().unwrap_or(0);
         let mut any: Vec<usize> = quest.pre_any.iter().filter_map(done_at).collect();
         any.sort_unstable();
         let need = quest.pre_need.max(1);
@@ -1111,7 +1118,7 @@ impl Planner<'_> {
         let needs = |q: u32, p: u32| {
             let quest = self.quest(q);
             let id = self.quest(p).id;
-            quest.pre_all.contains(&id) || quest.pre_any.contains(&id)
+            quest.dependencies().any(|p| *p == id) || quest.pre_any.contains(&id)
         };
         let mut left = std::mem::take(quests);
         while !left.is_empty() {
@@ -1358,7 +1365,7 @@ impl Planner<'_> {
                 return Some(accept);
             }
             stack.extend(
-                (q.pre_all.iter().chain(&q.pre_any).chain(&q.pre_held))
+                (q.dependencies().chain(&q.pre_any).chain(&q.pre_held))
                     .filter_map(|id| self.model.index.get(id))
                     .map(|&j| j as u32),
             );

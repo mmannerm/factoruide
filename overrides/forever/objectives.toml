@@ -4,3 +4,15 @@
 quest = 1960
 objective = 1
 after = [2, 3]
+
+# Powering the Pylons: collect the Mana Sieve before either repair. Source slots
+# stay unchanged so saved quest-log progress still maps to the correct objective.
+[[order]]
+quest = 96018
+objective = 2
+after = [1]
+
+[[order]]
+quest = 96018
+objective = 3
+after = [1]

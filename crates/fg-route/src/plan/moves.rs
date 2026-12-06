@@ -144,7 +144,7 @@ impl Planner<'_> {
             while k < quests.len() {
                 let i = quests[k];
                 let q = self.quest(i);
-                let before = (q.pre_all.iter().chain(&q.pre_any).chain(&q.pre_held))
+                let before = (q.dependencies().chain(&q.pre_any).chain(&q.pre_held))
                     .filter_map(|id| self.model.index.get(id))
                     .map(|&j| j as u32);
                 let next: Vec<u32> = before
@@ -196,7 +196,7 @@ impl Planner<'_> {
         let mut first = first_gone;
         for (&q, &level) in added.iter().zip(&at_level) {
             let quest = self.quest(q);
-            let after_prerequisites = (quest.pre_all.iter().chain(&quest.pre_any).chain(&quest.pre_held))
+            let after_prerequisites = (quest.dependencies().chain(&quest.pre_any).chain(&quest.pre_held))
                 .filter_map(|id| self.model.index.get(id))
                 .filter_map(|&p| Self::position_of(route, p as u32, Kind::TurnIn))
                 .map(|at| at + 1)

@@ -8,6 +8,7 @@ use super::types::{EntityKind, GuideObjective, Loc, Spots};
 
 pub(super) struct Givers {
     pub(super) starts: Vec<Loc>,
+    pub(super) log_only: bool,
     pub(super) ends: Vec<Loc>,
     /// Work to get the item that starts the quest: kills, at mob level, object uses.
     pub(super) start_work: (f64, f64, f64),
@@ -50,6 +51,7 @@ impl QuestBuilder<'_> {
         let start = &self.sources.start;
         let mut givers = Givers {
             starts: Vec::new(),
+            log_only: false,
             ends: Vec::new(),
             start_work: (0.0, 0.0, 0.0),
             start_mob: None,
@@ -187,6 +189,26 @@ impl QuestBuilder<'_> {
         }
         givers.starts.retain(|l| !self.params.excluded_zones.contains(&l.zone));
         givers.ends.retain(|l| !self.params.excluded_zones.contains(&l.zone));
+        if givers.starts.is_empty() && !givers.ends.is_empty() {
+            let members = self.profile.members_of(r.races, r.classes);
+            let participants: Vec<_> = self
+                .starts
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| members & (1 << i) != 0)
+                .map(|(_, s)| *s)
+                .collect();
+            if !participants.is_empty()
+                && participants
+                    .iter()
+                    .all(|s| s.log.iter().any(|q| q.id.0 == r.id) || s.completed.iter().any(|q| q.0 == r.id))
+                && participants.iter().any(|s| s.log.iter().any(|q| q.id.0 == r.id))
+            {
+                // Only a model anchor: initial log state suppresses its Accept step.
+                givers.starts.clone_from(&givers.ends);
+                givers.log_only = true;
+            }
+        }
         if givers.starts.is_empty() && rare_start {
             return Err("started by a rare drop");
         }
