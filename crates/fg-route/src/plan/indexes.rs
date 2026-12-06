@@ -29,6 +29,8 @@ pub(crate) struct Indexes {
     /// The breadcrumbs to each quest the route must do (`mandatory`): taken first, the quest
     /// closing them once taken.
     pub(crate) breadcrumbs: Vec<Vec<u32>>,
+    /// Transport unlocks and their prerequisites must remain available to leave a starting zone.
+    pub(crate) transport: Vec<bool>,
     /// The objectives inside each dungeon: (quest, objective).
     pub(crate) in_dungeon: Vec<Vec<(u32, u8)>>,
     /// The objectives each mob's kills give progress on: (quest, objective, share per kill).
@@ -37,7 +39,7 @@ pub(crate) struct Indexes {
 }
 
 impl Indexes {
-    pub(crate) fn new(model: &Model, params: &Params) -> Self {
+    pub(crate) fn new(model: &Model, params: &Params, world: &crate::world::World) -> Self {
         let blocks = blocks(model);
         let mut blocked_by = vec![Vec::new(); blocks.len()];
         for (x, ys) in blocks.iter().enumerate() {
@@ -64,6 +66,7 @@ impl Indexes {
             }
         }
         Self {
+            transport: transport_quests(model, world),
             credit,
             camp: camp_index(model, params.camp_radius),
             vendors: vendor_index(model, params.sell_radius),
@@ -165,4 +168,28 @@ fn camp_index(model: &Model, radius: f64) -> CampIndex {
         }
     }
     index
+}
+
+/// Retain access to quest-gated travel without forcing every such chain into a route.
+fn transport_quests(model: &Model, world: &crate::world::World) -> Vec<bool> {
+    let mut keep = vec![false; model.quests.len()];
+    let mut pending: Vec<usize> = world
+        .link_quests
+        .iter()
+        .filter_map(|(id, _)| model.index.get(id).copied())
+        .collect();
+    while let Some(i) = pending.pop() {
+        if keep[i] {
+            continue;
+        }
+        keep[i] = true;
+        let q = &model.quests[i];
+        let handed = q.objectives.iter().flat_map(|o| &o.handed_by);
+        for id in q.pre_all.iter().chain(&q.pre_any).chain(&q.pre_held).chain(handed) {
+            if let Some(&j) = model.index.get(id) {
+                pending.push(j);
+            }
+        }
+    }
+    keep
 }

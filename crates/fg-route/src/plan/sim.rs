@@ -274,6 +274,8 @@ impl<'s> Simulator<'s> {
             params: self.params,
             profile: self.profile,
             replaying: self.mode == Mode::Replay,
+            explicit: self.explicit,
+            transport: &self.ix.transport,
             followers: &self.ix.followers,
             breadcrumbs: &self.ix.breadcrumbs,
         }

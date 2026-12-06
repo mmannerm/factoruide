@@ -21,16 +21,17 @@ impl Simulator<'_> {
         if let Some((sq, sk, i)) = s.spot
             && (sq, sk) == (quest, k)
             && let Some(place) = std::iter::once(o).chain(&o.alts).nth(usize::from(i))
+            && !self.availability().low_combat_spot(s, place)
         {
             return place;
         }
         let open = self.trips().open_links(s);
-        let mut best = (f64::INFINITY, o);
+        let mut best = ((true, f64::INFINITY), o);
         for place in std::iter::once(o).chain(&o.alts) {
-            let there = self.spot_work(s, quest, k, place);
-            if there >= best.0 {
+            if self.availability().low_combat_at(s, quest, place) {
                 continue;
             }
+            let there = self.spot_work(s, quest, k, place);
             // On to the route's next stop when it is known, else to the quest's turn-in.
             let after = match &s.next {
                 Some(next) => self.trips().at(s).leg(&place.loc.pos, next, s.level, s.known, open).0,
@@ -41,8 +42,9 @@ impl Simulator<'_> {
                     .fold(f64::INFINITY, f64::min),
             };
             let cost = there + after + self.trips().fastest(s, &place.loc.pos).0;
-            if cost < best.0 {
-                best = (cost, place);
+            let rank = (self.availability().low_combat_spot(s, place), cost);
+            if cost.is_finite() && rank < best.0 {
+                best = (rank, place);
             }
         }
         best.1
