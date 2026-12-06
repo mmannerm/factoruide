@@ -186,7 +186,8 @@ impl Availability<'_> {
     }
 
     fn low_mob(level: i64, mob: f64) -> bool {
-        let floor = (level - 5).max(xp::Rules::gray_level(level) + 2);
+        let gray = xp::Rules::gray_level(level);
+        let floor = (level - 5).max(if gray == 0 { 1 } else { gray + 2 });
         mob > 0.0 && mob < floor as f64
     }
 

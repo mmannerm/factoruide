@@ -15,6 +15,8 @@ fn scenario(level: i64, mob: i64) -> Prepared {
 #[test]
 fn optional_combat_uses_mob_level_not_quest_level() {
     for (level, mob, allowed) in [
+        (1, 1, true),
+        (5, 1, true),
         (46, 36, false),
         (46, 39, false),
         (46, 40, false),
