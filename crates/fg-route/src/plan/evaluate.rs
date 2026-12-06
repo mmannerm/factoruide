@@ -449,6 +449,13 @@ impl Planner<'_> {
             Kind::Accept if self.availability().gray_dead_end(s, self.quest(stop.index), stop.index) => {
                 "gray quest leading nowhere"
             }
+            Kind::Accept | Kind::Objective(_)
+                if self
+                    .availability()
+                    .low_combat_left(s, self.quest(stop.index), stop.index) =>
+            {
+                "quest requires mobs too far below character level"
+            }
             Kind::Accept => "dungeon quest (dungeons off)",
             Kind::Objective(_) | Kind::TurnIn if !s.accepted[i] => "quest not accepted",
             Kind::Objective(_) | Kind::TurnIn if s.turned[i] => "already turned in",

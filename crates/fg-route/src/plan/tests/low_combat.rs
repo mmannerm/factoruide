@@ -1,0 +1,149 @@
+use super::*;
+use crate::testing::{At, Obj, Q, Scenario};
+
+fn scenario(level: i64, mob: i64) -> Prepared {
+    Scenario::new()
+        .levels(level, level + 1)
+        .quest(
+            Q::new(900, "Flanks")
+                .level(level)
+                .kill("Crocolisk", mob, 8, 1, 50.0, 50.0),
+        )
+        .build()
+}
+
+#[test]
+fn optional_combat_uses_mob_level_not_quest_level() {
+    for (level, mob, allowed) in [
+        (46, 36, false),
+        (46, 39, false),
+        (46, 40, false),
+        (46, 41, true),
+        (20, 14, false),
+        (20, 15, true),
+        (8, 2, false),
+        (8, 3, false),
+        (8, 4, false),
+        (8, 5, true),
+    ] {
+        let p = scenario(level, mob);
+        let planner = planner(&p);
+        let s = planner.sim().initial_state();
+        assert_eq!(
+            planner.availability().can_accept(&s, 0),
+            allowed,
+            "character {level}, mob {mob}"
+        );
+    }
+}
+
+#[test]
+fn alternative_item_source_avoids_low_mobs_even_when_they_are_closer() {
+    let mut p = scenario(46, 39);
+    let o = &mut p.model.quests[0].objectives[0];
+    o.item = true;
+    let mut alt = o.clone();
+    alt.mob_level = 42.0;
+    alt.loc.pos.x += 1000.0;
+    o.alts.push(alt);
+    let planner = planner(&p);
+    let mut s = planner.sim().initial_state();
+    assert!(planner.availability().can_accept(&s, 0));
+    assert_eq!(planner.sim().spot(&s, 0, 0).mob_level, 42.0);
+    s.spot = Some((0, 0, 0));
+    assert_eq!(planner.sim().spot(&s, 0, 0).mob_level, 42.0);
+}
+
+#[test]
+fn ready_objectives_are_retained_but_unfinished_outleveled_combat_is_abandoned() {
+    let p = scenario(46, 41);
+    let planner = planner(&p);
+    let sim = planner.sim();
+    let mut s = sim.initial_state();
+    s.accepted.set(0, true);
+    s.log = 1;
+    s.level = 47;
+    assert!(!sim.availability().valid(&s, Stop::quest(0, Kind::Objective(0))));
+    let mut ready = s.clone();
+    ready.objectives[0] = 1;
+    sim.abandon_hopeless(&mut ready, &mut |_, _| {});
+    assert!(sim.availability().valid(&ready, Stop::quest(0, Kind::TurnIn)));
+    sim.abandon_hopeless(&mut s, &mut |_, _| {});
+    assert!(!s.accepted[0]);
+    assert_eq!(s.log, 0);
+}
+
+#[test]
+fn explicit_replay_and_completionist_opt_out_preserve_old_guides() {
+    let mut p = scenario(46, 39);
+    let route = [
+        Stop::quest(0, Kind::Accept),
+        Stop::quest(0, Kind::Objective(0)),
+        Stop::quest(0, Kind::TurnIn),
+    ];
+    assert!(planner(&p).simulate(&route, None).is_none());
+    let mut old = planner(&p);
+    old.mode = crate::plan::Mode::Replay;
+    assert!(old.simulate(&route, None).is_some());
+    p.params.keep_gray = true;
+    assert!(planner(&p).simulate(&route, None).is_some());
+}
+
+#[test]
+fn mandatory_dungeon_chains_keep_low_level_prerequisite_combat() {
+    let p = Scenario::new()
+        .levels(46, 47)
+        .dungeon("Required dungeon", 1, 50.0, 50.0)
+        .quest(
+            Q::new(900, "Outside prerequisite")
+                .level(46)
+                .kill("Low mob", 39, 8, 1, 50.0, 50.0),
+        )
+        .quest(
+            Q::new(901, "Dungeon quest").level(46).after(&[900]).objective(
+                Obj::kill(
+                    "Boss",
+                    46,
+                    1,
+                    At {
+                        zone: 1,
+                        x: 50.0,
+                        y: 50.0,
+                    },
+                )
+                .inside(0),
+            ),
+        )
+        .required(901)
+        .build();
+    assert!(p.model.quests[0].mandatory);
+    assert!(p.model.quests[1].mandatory);
+    let plan = planner(&p);
+    let s = plan.sim().initial_state();
+    assert!(plan.availability().can_accept(&s, 0));
+    assert!(plan.availability().enterable(&s, 0));
+}
+
+#[test]
+fn noncombat_and_unknown_mob_levels_are_not_rejected() {
+    for (kills, level) in [(0.0, 1.0), (8.0, 0.0)] {
+        let mut p = scenario(46, 39);
+        p.model.quests[0].objectives[0].kills = kills;
+        p.model.quests[0].objectives[0].mob_level = level;
+        let plan = planner(&p);
+        assert!(plan.availability().can_accept(&plan.sim().initial_state(), 0));
+    }
+}
+
+#[test]
+fn low_level_drop_starters_are_rejected_only_before_acquisition() {
+    let mut p = scenario(46, 46);
+    p.model.quests[0].start_kills = 10.0;
+    p.model.quests[0].start_mob_level = 39.0;
+    let plan = planner(&p);
+    let mut s = plan.sim().initial_state();
+    assert!(!plan.availability().can_accept(&s, 0));
+    s.accepted.set(0, true);
+    s.log = 1;
+    assert!(plan.availability().valid(&s, Stop::quest(0, Kind::Objective(0))));
+}

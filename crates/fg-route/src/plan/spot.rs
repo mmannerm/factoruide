@@ -21,12 +21,16 @@ impl Simulator<'_> {
         if let Some((sq, sk, i)) = s.spot
             && (sq, sk) == (quest, k)
             && let Some(place) = std::iter::once(o).chain(&o.alts).nth(usize::from(i))
+            && !self.availability().low_combat_at(s, quest, place)
         {
             return place;
         }
         let open = self.trips().open_links(s);
         let mut best = (f64::INFINITY, o);
         for place in std::iter::once(o).chain(&o.alts) {
+            if self.availability().low_combat_at(s, quest, place) {
+                continue;
+            }
             let there = self.spot_work(s, quest, k, place);
             if there >= best.0 {
                 continue;

@@ -9,6 +9,7 @@ use rusqlite::Connection;
 use std::path::PathBuf;
 
 mod dungeons;
+mod low_combat;
 mod movement;
 mod profession_trainers;
 mod xp_buffs;

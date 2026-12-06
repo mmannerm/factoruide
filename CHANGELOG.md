@@ -8,6 +8,8 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 
 ## Unreleased
 
+- Routing avoids optional grey and very low-green combat targets, including low-level item-drop sources, while preserving required quest chains.
+
 ### App
 
 - Editing and saving a guide keeps its profession trainer and book visits, including visits recovered from older guides.
