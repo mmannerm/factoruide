@@ -1,7 +1,7 @@
 //! Which quests and stops the character can do now: prerequisites, exclusive quests, gray quests, dungeons, chains.
 
 use super::state::{Kind, State, Stop};
-use crate::model::{Model, Profile, Quest};
+use crate::model::{Model, Objective, Profile, Quest};
 use crate::params::Params;
 use crate::xp;
 
@@ -14,6 +14,9 @@ pub(crate) struct Availability<'v> {
     pub(crate) profile: &'v Profile,
     /// Replaying an imposed route: gray quests are taken as it says.
     pub(crate) replaying: bool,
+    /// Explicit editor steps preserve the selected optional combat, like saved replays.
+    pub(crate) explicit: bool,
+    pub(crate) transport: &'v [bool],
     pub(crate) followers: &'v [Vec<u32>],
     /// The mandatory breadcrumbs to each quest (`Indexes::breadcrumbs`).
     pub(crate) breadcrumbs: &'v [Vec<u32>],
@@ -121,6 +124,7 @@ impl Availability<'_> {
             && q.skill
                 .is_none_or(|(p, value)| self.model.professions[p].skill_at(s.level) >= value)
             && !self.gray_dead_end(s, q, i)
+            && !self.low_combat_left(s, q, i)
     }
 
     /// A breadcrumb to quest `i` the route must do is not taken yet: taking `i` would close it
@@ -156,6 +160,55 @@ impl Availability<'_> {
             && self.model.chain_top[i as usize] <= gray
     }
 
+    /// Optional quest combat should still be useful at the character's level. Required
+    /// quests (including their prerequisites) and explicitly replayed guides keep their
+    /// contract. `keep_gray` is the completionist opt-out, as for gray quest levels.
+    pub(crate) fn low_combat_left(&self, s: &State, q: &Quest, i: u32) -> bool {
+        if self.keep_low_combat(q) {
+            return false;
+        }
+        let level = s.level;
+        (!s.accepted[i as usize]
+            && q.start_dungeon.is_none()
+            && q.start_kills > 0.0
+            && Self::low_mob(level, q.start_mob_level))
+            || q.objectives.iter().enumerate().any(|(k, o)| {
+                s.objectives[i as usize] & (1 << k) == 0
+                    && s.share_done(i, k as u8) < 1.0
+                    && std::iter::once(o).chain(&o.alts).all(|p| self.low_combat_at(s, i, p))
+            })
+    }
+
+    fn keep_low_combat(&self, q: &Quest) -> bool {
+        self.replaying
+            || self.explicit
+            || self.params.keep_gray
+            || q.mandatory
+            || self.model.index.get(&q.id).is_some_and(|&i| self.transport[i])
+    }
+
+    /// The model's selected mob level, not the quest's advertised level. Unknown levels
+    /// are not evidence of low-level combat. Noncombat pickups and ready turn-ins stay.
+    pub(crate) fn low_combat_at(&self, s: &State, quest: u32, o: &Objective) -> bool {
+        !self.keep_low_combat(self.quest_at(quest)) && self.low_combat_spot(s, o)
+    }
+
+    /// Required work stays possible, but uses a non-low source when one is reachable.
+    pub(crate) fn low_combat_spot(&self, s: &State, o: &Objective) -> bool {
+        !self.replaying
+            && !self.explicit
+            && !self.params.keep_gray
+            && o.dungeon_of().is_none()
+            && o.kills > 0.0
+            && Self::low_mob(s.level, o.mob_level)
+    }
+
+    fn low_mob(level: i64, mob: f64) -> bool {
+        let gray = xp::Rules::gray_level(level);
+        let floor = (level - 5).max(if gray == 0 { 1 } else { gray + 2 });
+        mob > 0.0 && mob < floor as f64
+    }
+
     pub(crate) fn objectives_done(&self, s: &State, i: u32) -> bool {
         let n = self.quest_at(i).objectives.len();
         s.objectives[i as usize].count_ones() as usize == n
@@ -171,7 +224,7 @@ impl Availability<'_> {
 
     /// The item of objective `o` has been handed: one of the quests giving it is turned in (or
     /// nothing hands it).
-    fn handed(&self, s: &State, o: &crate::model::Objective) -> bool {
+    fn handed(&self, s: &State, o: &Objective) -> bool {
         o.handed_by.is_empty()
             || o.handed_by
                 .iter()
@@ -206,7 +259,10 @@ impl Availability<'_> {
                 s.accepted[i]
                     && (!s.turned[i] || done)
                     && o.dungeon.is_none()
-                    && (done || s.objectives[i] & o.after == o.after && self.handed(s, o))
+                    && (done
+                        || s.objectives[i] & o.after == o.after
+                            && self.handed(s, o)
+                            && !self.low_combat_left(s, self.quest_at(stop.index), stop.index))
             }
             Kind::TurnIn => s.accepted[i] && !s.turned[i] && self.objectives_done(s, stop.index),
             Kind::LearnFlight => s.known & (1u128 << i) == 0,

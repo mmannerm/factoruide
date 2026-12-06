@@ -2976,7 +2976,7 @@ fn mage_teleports_to_a_capital() {
         )
         .build();
     let ironforge = p.model.teleports[0].to.clone();
-    let mut o = one_kill_east_of_start(&p, 0.0);
+    let mut o = kills_east_of_start(&p, 0.0, 1.0, 25);
     o.loc = ironforge;
     p.model.quests[0].objectives = vec![o];
     p.model.initial.accepted = vec![0];
