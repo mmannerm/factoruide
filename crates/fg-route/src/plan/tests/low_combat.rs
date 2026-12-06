@@ -149,3 +149,63 @@ fn low_level_drop_starters_are_rejected_only_before_acquisition() {
     s.log = 1;
     assert!(plan.availability().valid(&s, Stop::quest(0, Kind::Objective(0))));
 }
+
+#[test]
+fn optional_dungeon_quests_survive_when_the_dungeon_is_still_eligible() {
+    let p = Scenario::new()
+        .levels(46, 48)
+        .dungeon("Dungeon", 1, 50.0, 50.0)
+        .quest(
+            Q::new(900, "Dungeon drop").level(46).objective(
+                Obj::kill(
+                    "Low dungeon mob",
+                    39,
+                    8,
+                    At {
+                        zone: 1,
+                        x: 50.0,
+                        y: 50.0,
+                    },
+                )
+                .inside(0),
+            ),
+        )
+        .build();
+    assert!(!p.model.quests[0].mandatory);
+    let plan = planner(&p);
+    let sim = plan.sim();
+    let mut s = sim.initial_state();
+    assert!(sim.availability().can_accept(&s, 0));
+    s.accepted.set(0, true);
+    s.log = 1;
+    s.level = 47;
+    sim.abandon_hopeless(&mut s, &mut |_, _| {});
+    assert!(s.accepted[0]);
+    assert_eq!(s.log, 1);
+}
+
+#[test]
+fn saved_editor_guides_keep_explicit_low_level_combat() {
+    use crate::job::{Editor, RouteStep};
+    let ed = Editor::from_prepared(scenario(46, 39));
+    let steps = [
+        RouteStep::Accept { quest: 900 },
+        RouteStep::Objective {
+            quest: 900,
+            objective: 0,
+            farm: false,
+            spot: None,
+        },
+        RouteStep::TurnIn { quest: 900 },
+    ];
+    let saved = ed.save(&steps, vec![]).expect("old guide remains editable");
+    let (steps, _) = ed.steps(&saved);
+    let reopened = ed.save(&steps, vec![]).expect("saved guide reopens");
+    assert!(
+        reopened
+            .route
+            .steps
+            .iter()
+            .any(|s| s.kind == crate::export::StepKind::Objective && s.quest == Some(900))
+    );
+}

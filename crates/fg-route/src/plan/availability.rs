@@ -14,6 +14,8 @@ pub(crate) struct Availability<'v> {
     pub(crate) profile: &'v Profile,
     /// Replaying an imposed route: gray quests are taken as it says.
     pub(crate) replaying: bool,
+    /// Explicit editor steps preserve the selected optional combat, like saved replays.
+    pub(crate) explicit: bool,
     pub(crate) followers: &'v [Vec<u32>],
     /// The mandatory breadcrumbs to each quest (`Indexes::breadcrumbs`).
     pub(crate) breadcrumbs: &'v [Vec<u32>],
@@ -164,8 +166,11 @@ impl Availability<'_> {
         if self.keep_low_combat(q) {
             return false;
         }
-        let level = self.completion_ceiling(s, i);
-        (!s.accepted[i as usize] && q.start_kills > 0.0 && Self::low_mob(level, q.start_mob_level))
+        let level = s.level;
+        (!s.accepted[i as usize]
+            && q.start_dungeon.is_none()
+            && q.start_kills > 0.0
+            && Self::low_mob(level, q.start_mob_level))
             || q.objectives.iter().enumerate().any(|(k, o)| {
                 s.objectives[i as usize] & (1 << k) == 0
                     && s.share_done(i, k as u8) < 1.0
@@ -174,15 +179,16 @@ impl Availability<'_> {
     }
 
     fn keep_low_combat(&self, q: &Quest) -> bool {
-        self.replaying || self.params.keep_gray || q.mandatory
+        self.replaying || self.explicit || self.params.keep_gray || q.mandatory
     }
 
     /// The model's selected mob level, not the quest's advertised level. Unknown levels
     /// are not evidence of low-level combat. Noncombat pickups and ready turn-ins stay.
     pub(crate) fn low_combat_at(&self, s: &State, quest: u32, o: &Objective) -> bool {
         !self.keep_low_combat(self.quest_at(quest))
+            && o.dungeon_of().is_none()
             && o.kills > 0.0
-            && Self::low_mob(self.completion_ceiling(s, quest), o.mob_level)
+            && Self::low_mob(s.level, o.mob_level)
     }
 
     fn low_mob(level: i64, mob: f64) -> bool {

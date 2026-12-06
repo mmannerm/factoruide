@@ -338,14 +338,15 @@ each phase supplies its own picks, optional spec and respec_message.
 
 How the optimized route is computed: [ARCHITECTURE.md](ARCHITECTURE.md).
 
+Optional quest combat avoids mobs more than five levels below the character and mobs at or
+immediately above the gray cutoff. This uses the objective's mob level, including alternative
+item-drop sources, rather than the quest level. Dungeon objectives, required quests and their prerequisites remain
+eligible; completed objectives and noncombat turn-ins are retained. `keep_gray` opts out for
+completionist runs. Optional chains can be skipped even when later steps have higher-level mobs. Explicit editor replay preserves previously saved guides.
+
+
 ## License
 
 The code is under the MIT license ([LICENSE](LICENSE)). The quest databases (`data/`) are under
 GPL-3.0, the license of the server data they include ([data/LICENSE](data/LICENSE));
 their sources and the terms of each are listed in [NOTICE.md](NOTICE.md).
-
-Optional quest combat avoids mobs more than five levels below the character and mobs at or
-immediately above the gray cutoff. This uses the objective's mob level, including alternative
-item-drop sources, rather than the quest level. Required quests and their prerequisites remain
-eligible; completed objectives and noncombat turn-ins are retained. `keep_gray` opts out for
-completionist runs. Explicit editor replay preserves previously saved guides.

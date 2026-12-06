@@ -8,8 +8,6 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 
 ## Unreleased
 
-- Routing avoids optional grey and very low-green combat targets, including low-level item-drop sources, while preserving required quest chains.
-
 ### App
 
 - Editing and saving a guide keeps its profession trainer and book visits, including visits recovered from older guides.
@@ -18,6 +16,7 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 
 ### Guides
 
+- Optional outdoor quest chains avoid grey and very low-green combat targets, including low-level item-drop sources; dungeon objectives and required chains remain eligible.
 - WoW Forever: Mage guides capture the Alchemist Shop rifts in Undercity after collecting both tools, and complete Mana Surges without waiting for ordinary respawns.
 - WoW Forever: Horde guides finish Scooty's calibration in Booty Bay and can use the Gnomeregan teleporter after receiving the Goblin Transponder.
 - WoW Forever: What We Lost guides collect the mementos before sending you to bury them.
