@@ -459,8 +459,8 @@ impl Editor {
     /// guide's steps (a guide computed before the editor: its time may differ a little).
     pub fn steps(&self, outcome: &PlanOutcome) -> (Vec<RouteStep>, bool) {
         if outcome.explicit {
-            let restored = self.restore_professions(outcome);
-            let rebuilt = restored.len() != outcome.plan.len();
+            let restored = self.restore_rendered_actions(outcome);
+            let rebuilt = restored != outcome.plan;
             return (self.enter_dungeons(self.migrate_children(restored)), rebuilt);
         }
         let (steps, rebuilt) = if outcome.plan.is_empty() {
@@ -471,17 +471,33 @@ impl Editor {
         (self.expand(&self.enter_dungeons(self.migrate_children(steps))), rebuilt)
     }
 
-    /// Released explicit plans omitted profession events. Recover only visits still present
-    /// in their rendered guide; a newly saved guide with a visit removed has no such event.
-    fn restore_professions(&self, outcome: &PlanOutcome) -> Vec<RouteStep> {
+    /// Recover deployed rendered-only profession visits and turn-ins whose pickup is
+    /// established only by the saved log. A new save with an action removed has no rendered
+    /// event, so it is not resurrected. The normal replay validates NPC access and progress.
+    fn restore_rendered_actions(&self, outcome: &PlanOutcome) -> Vec<RouteStep> {
         let mut steps = outcome.plan.clone();
-        if steps.iter().any(|s| matches!(s, RouteStep::Profession { .. })) {
-            return steps;
-        }
+        let has_professions = steps.iter().any(|s| matches!(s, RouteStep::Profession { .. }));
+        let recover = |step: &RouteStep| match step {
+            RouteStep::Profession { .. } => !has_professions,
+            RouteStep::TurnIn { quest } => {
+                self.prepared
+                    .model
+                    .index
+                    .get(quest)
+                    .is_some_and(|&i| self.prepared.model.quests[i].log_only)
+                    && !outcome.plan.contains(step)
+            }
+            _ => false,
+        };
         let rendered = self.read_guide(&outcome.route, true);
+        // Older manual turn-ins suppressed their rendered abandon instruction only.
+        steps.retain(|s| {
+            !matches!(s, RouteStep::Abandon { quest }
+            if rendered.iter().any(|r| matches!(r, RouteStep::TurnIn { quest: q } if q == quest) && recover(r)))
+        });
         let mut cursor = 0;
         for (i, step) in rendered.iter().enumerate() {
-            if !matches!(step, RouteStep::Profession { .. }) {
+            if !recover(step) {
                 if let Some(at) = steps[cursor..].iter().position(|s| match (s, step) {
                     (
                         RouteStep::Objective {

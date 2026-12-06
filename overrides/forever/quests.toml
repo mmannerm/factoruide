@@ -219,3 +219,19 @@ objectives = [
   { type = "trigger", text = "Eastern pylon found", seconds = 5.0, at = { zone = 16651, x = 73.5, y = 23.0 } },
   { type = "trigger", text = "Temple pylon found", seconds = 5.0, at = { zone = 16651, x = 47.4, y = 77.7 } },
 ]
+
+# The collar can be accepted before the temple NPCs stop phasing, but Liranne
+# cannot take it until the full pylon chain is finished. Do not make this a
+# pickup prerequisite. Live player confirmation 2026-12-05, corroborated by:
+# https://www.wowhead.com/forever/quest=93568/partially-digested-collar#comments
+[[quest]]
+id = 93568
+allow_log_only = true
+turn_in_after = [93394]
+
+# Forlorn Necklace also returns to a temple NPC (Mithera). Its bundled relation
+# has no prerequisite links; enforce temple access without inventing its pickup.
+# https://wowfwiki.com/wiki/Forlorn_Necklace_(quest)
+[[quest]]
+id = 93609
+turn_in_after = [93394]

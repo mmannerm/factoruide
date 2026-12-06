@@ -16,6 +16,7 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 
 ### Guides
 
+- WoW Forever: finish the pylon chain before temple NPC turn-ins, keep a saved collar quest for Liranne, and collect the Mana Sieve before repairing the pylons.
 - WoW Forever: Strange Pylons guides visit all three pylons and follow the quest log's objective order.
 - Optional outdoor quest chains avoid grey and very low-green combat targets, including low-level item-drop sources; dungeon objectives and required chains remain eligible.
 - WoW Forever: Mage guides capture the Alchemist Shop rifts in Undercity after collecting both tools, and complete Mana Surges without waiting for ordinary respawns.

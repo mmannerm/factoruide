@@ -86,6 +86,7 @@ impl Planner<'_> {
                     }
                     // The route knows the prerequisites better than our data.
                     let trusted = stop.kind == Kind::Accept
+                        && !self.quest(stop.index).log_only
                         && !s.accepted[i]
                         && !s.turned[i]
                         && s.log < self.params.quest_log_size

@@ -144,7 +144,7 @@ impl Planner<'_> {
             while k < quests.len() {
                 let i = quests[k];
                 let q = self.quest(i);
-                let before = (q.pre_all.iter().chain(&q.pre_any).chain(&q.pre_held))
+                let before = (q.dependencies().chain(&q.pre_any).chain(&q.pre_held))
                     .filter_map(|id| self.model.index.get(id))
                     .map(|&j| j as u32);
                 let next: Vec<u32> = before

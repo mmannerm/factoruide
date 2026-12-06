@@ -17,6 +17,14 @@ Duplicate prerequisite links from different sources count once. Race and class a
 keep eligible branches when any exist. Edition-specific `quests.toml` can replace `pre_all`
 or `pre_any`, and list the `spells` a quest grants. These corrections apply whenever a database
 is loaded, including after a refresh.
+`turn_in_after` lists quest completions needed to access a turn-in NPC, separately from
+pickup prerequisites. These dependencies participate in selection and scheduling and are
+checked during replay even for a ready imported quest. Forever's pylon repairs use objective
+ordering to require the Mana Sieve first; the temple turn-ins require Meeting the Magister.
+An explicit `allow_log_only` correction lets a saved log retain a quest whose pickup source
+is missing (currently only the Forever collar), but cannot authorize a new
+pickup or reacceptance after abandonment. The editor recovers deployed rendered-only turn-ins
+for these log-only quests, then validates them normally; it does not fabricate quest completion.
 Availability, exclusivity and child links come from the database. Quest `interactions` specify
 NPC credits completed by acting on the target, preserving the quest's wording and objective slots.
 For a trial with `stealth_object`, the model adds a visit to the blessing's object before its

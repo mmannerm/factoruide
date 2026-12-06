@@ -55,7 +55,16 @@ impl QuestBuilder<'_> {
             starts: givers.starts,
             ends: givers.ends,
             objectives,
+            log_only: givers.log_only,
             pre_all,
+            turn_in_after: self
+                .profile
+                .quest_overrides
+                .iter()
+                .rev()
+                .filter(|q| q.id == r.id)
+                .find_map(|q| q.turn_in_after.clone())
+                .unwrap_or_default(),
             pre_any,
             pre_need: self.pre_need(r.id),
             exclusive: self.links(r.id, LinkKind::Exclusive),

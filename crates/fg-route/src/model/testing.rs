@@ -177,6 +177,8 @@ impl Q {
             ends: Vec::new(),
             objectives: Vec::new(),
             pre_all: Vec::new(),
+            turn_in_after: Vec::new(),
+            log_only: false,
             pre_any: Vec::new(),
             pre_need: 1,
             exclusive: Vec::new(),

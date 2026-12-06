@@ -78,7 +78,7 @@ impl Planner<'_> {
                     let q = self.quest(i);
                     if s.accepted[iu] && !s.turned[iu] {
                         if self.quest(i).completion_window.min_level.is_some()
-                            && self.availability().objectives_done(&s, i)
+                            && self.availability().turn_in_ready(&s, i)
                         {
                             let turn = Stop::quest(i, Kind::TurnIn);
                             let gate = self.sim().gate_level(&s, turn);
@@ -279,7 +279,7 @@ impl Planner<'_> {
             let reach = self.quest_reach(s);
             let guarded = |g| self.combat().guard_need(g) > reach;
             if s.accepted[iu] {
-                if self.availability().objectives_done(s, i) {
+                if self.availability().turn_in_ready(s, i) {
                     if !guarded(&self.quest(i).end_guard)
                         && self.sim().gate_level(s, Stop::quest(i, Kind::TurnIn)) <= s.level
                     {
@@ -849,7 +849,7 @@ impl Planner<'_> {
                 return 0;
             }
             let q = &quests[i];
-            let d = (q.pre_all.iter().chain(&q.pre_any))
+            let d = (q.dependencies().chain(&q.pre_any))
                 .filter_map(|p| index.get(p))
                 .map(|&j| of(j, quests, index, depth, seen + 1) + 1)
                 .max()
@@ -1030,6 +1030,7 @@ impl Planner<'_> {
             next = at + 1;
         }
         next = after_children(route, None, next);
+        next = next.max(self.after_turn_in_unlocks(route, q));
         let at = place(route, &quest.ends[0].pos, next).max(next);
         route.insert(at, Stop::quest(q, Kind::TurnIn));
         // This quest is a child of a parent already in the route: the parent's stops after the
@@ -1084,6 +1085,19 @@ impl Planner<'_> {
             .any(|&(i, o, share)| i == q as usize && usize::from(o) == k && share >= 1.0)
     }
 
+    /// NPC access constrains the turn-in, including for quests already in the log.
+    fn after_turn_in_unlocks(&self, route: &[Stop], q: u32) -> usize {
+        self.quest(q)
+            .turn_in_after
+            .iter()
+            .filter_map(|id| {
+                let &j = self.model.index.get(id)?;
+                Self::position_of(route, j as u32, Kind::TurnIn).map(|at| at + 1)
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
     /// The first index of `route` where quest `q` may be taken as far as its prerequisites go:
     /// right after the turn-in of the last of `pre_all` and of the `pre_need`-th of `pre_any`
     /// (those done before the route count from its start; those the route never turns in are
@@ -1111,7 +1125,7 @@ impl Planner<'_> {
         let needs = |q: u32, p: u32| {
             let quest = self.quest(q);
             let id = self.quest(p).id;
-            quest.pre_all.contains(&id) || quest.pre_any.contains(&id)
+            quest.dependencies().any(|p| *p == id) || quest.pre_any.contains(&id)
         };
         let mut left = std::mem::take(quests);
         while !left.is_empty() {
@@ -1204,7 +1218,8 @@ impl Planner<'_> {
             at = nearest(places, &quest.objectives[k].loc.pos, at + 1).max(at + 1);
             put(route, levels, places, at, Stop::quest(q, Kind::Objective(k as u8)));
         }
-        at = nearest(places, &quest.ends[0].pos, at + 1).max(at + 1);
+        let turnin_from = (at + 1).max(self.after_turn_in_unlocks(route, q));
+        at = nearest(places, &quest.ends[0].pos, turnin_from).max(turnin_from);
         put(route, levels, places, at, Stop::quest(q, Kind::TurnIn));
         first
     }
@@ -1340,7 +1355,7 @@ impl Planner<'_> {
             }
             let q = self.quest(i);
             if s.accepted[iu] {
-                let next = if self.availability().objectives_done(s, i) {
+                let next = if self.availability().turn_in_ready(s, i) {
                     Some(Stop::quest(i, Kind::TurnIn)).filter(|&t| doable(t))
                 } else {
                     (0..q.objectives.len())
@@ -1358,7 +1373,7 @@ impl Planner<'_> {
                 return Some(accept);
             }
             stack.extend(
-                (q.pre_all.iter().chain(&q.pre_any).chain(&q.pre_held))
+                (q.dependencies().chain(&q.pre_any).chain(&q.pre_held))
                     .filter_map(|id| self.model.index.get(id))
                     .map(|&j| j as u32),
             );

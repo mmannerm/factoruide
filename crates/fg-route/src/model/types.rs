@@ -583,6 +583,10 @@ pub struct Quest {
     pub ends: Vec<Loc>,
     pub objectives: Vec<Objective>,
     pub pre_all: Vec<i64>,
+    /// Completed quests required to reach the turn-in NPC, not to accept the quest.
+    pub turn_in_after: Vec<i64>,
+    /// Only the imported log establishes pickup; no supported acquisition is known.
+    pub log_only: bool,
     pub pre_any: Vec<i64>,
     /// How many of `pre_any` must be done (1: one of them; the library's ten books of thirty-odd).
     pub pre_need: usize,
@@ -649,6 +653,11 @@ pub struct Quest {
 }
 
 impl Quest {
+    /// All mandatory dependencies, whether needed at pickup or at turn-in.
+    pub fn dependencies(&self) -> impl Iterator<Item = &i64> {
+        self.pre_all.iter().chain(&self.turn_in_after)
+    }
+
     /// Whether it is a quest of dungeon `d`: an objective inside, or handed in inside (Deathstalkers
     /// in Shadowfang, ended to Deathstalker Vincent in the keep).
     pub fn in_dungeon(&self, d: usize) -> bool {
@@ -802,6 +811,10 @@ pub struct QuestOverride {
     /// An item that starts the quest; its existing loot sources still apply.
     pub start_item: Option<i64>,
     pub pre_all: Option<Vec<i64>>,
+    /// NPC access requirements checked even for already-accepted, ready quests.
+    pub turn_in_after: Option<Vec<i64>>,
+    /// A verified quest may use an imported log when its pickup data is missing.
+    pub allow_log_only: Option<bool>,
     pub pre_any: Option<Vec<i64>>,
     /// How many of `pre_any` the quest needs done (default one).
     pub pre_count: Option<usize>,
