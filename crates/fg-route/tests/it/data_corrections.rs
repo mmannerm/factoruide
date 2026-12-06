@@ -1009,3 +1009,50 @@ fn forever_pet_unlock_correction_keeps_other_races_and_classes_out() {
         );
     }
 }
+
+#[test]
+fn strange_pylons_keeps_live_objective_slots_and_remaining_visits() {
+    use fg_route::export::StepKind;
+    use fg_route::model::GuideObjective;
+    let conn = database_of("forever");
+    let ov = overrides(Edition::Forever);
+    let mut req = request(&json!([]));
+    req.race = "skyborne_horde".into();
+    req.class = "shaman".into();
+    req.from_level = 46;
+    req.to_level = 46;
+    req.objectives = vec![GuideObjective::Quest(92914)];
+    req.start = Some(
+        serde_json::from_value(json!({
+            "level":46, "position":{"map":2652,"x":43.6,"y":34.8},
+            "log":[{"id":92914,"complete":false,"objectives":[
+                {"text":"Western pylon found","done":1,"need":1,"finished":true},
+                {"text":"Eastern pylon found","done":0,"need":1,"finished":false},
+                {"text":"Temple pylon found","done":0,"need":1,"finished":false}
+            ]}]
+        }))
+        .unwrap(),
+    );
+    let p = job::prepare(&conn, &ov, &req, &|_| {}).unwrap();
+    let q = &p.model.quests[p.model.index[&92914]];
+    assert_eq!(q.objectives.len(), 3);
+    for (i, name) in ["Western", "Eastern", "Temple"].iter().enumerate() {
+        assert_eq!(q.objectives[i].slot, Some((i + 1) as u8));
+        assert!(q.objectives[i].text.contains(name));
+    }
+    let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+    let steps: Vec<_> = out.route.steps.iter().filter(|s| s.quest == Some(92914)).collect();
+    let visits: Vec<_> = steps.iter().filter(|s| s.kind == StepKind::Objective).collect();
+    assert_eq!(visits.len(), 2);
+    assert!(visits.iter().any(|s| s.text.contains("Eastern")));
+    assert!(visits.iter().any(|s| s.text.contains("Temple")));
+    assert!(!visits.iter().any(|s| s.text.contains("Western")));
+    for (name, x, y) in [("Eastern", 73.5, 23.0), ("Temple", 47.4, 77.7)] {
+        let visit = visits.iter().find(|s| s.text.contains(name)).unwrap();
+        let map = visit.map.as_ref().unwrap();
+        assert_eq!(map.ui_map, 2652);
+        assert!((map.x - x).abs() < 0.1 && (map.y - y).abs() < 0.1);
+    }
+    assert_eq!(steps.iter().filter(|s| s.kind == StepKind::TurnIn).count(), 1);
+    assert_eq!(steps.last().unwrap().kind, StepKind::TurnIn);
+}

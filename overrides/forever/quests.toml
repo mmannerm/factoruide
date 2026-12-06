@@ -207,3 +207,15 @@ required_reputation = { faction = 576, min = 0 }
 [[quest]]
 id = 92065 # Blackmaw Reclamation
 required_reputation = { faction = 576, min = 0 }
+
+# Strange Pylons: the source has only the eastern trigger in slot 1. The live log
+# has western, eastern, temple in that order; otherwise a completed western pylon
+# incorrectly completes the eastern one and the guide skips both remaining visits.
+# Live profile 2026-12-04 and https://www.wowhead.com/forever/quest=92914/strange-pylons
+[[quest]]
+id = 92914
+objectives = [
+  { type = "trigger", text = "Western pylon found", seconds = 5.0, at = { zone = 16651, x = 43.6, y = 34.8 } },
+  { type = "trigger", text = "Eastern pylon found", seconds = 5.0, at = { zone = 16651, x = 73.5, y = 23.0 } },
+  { type = "trigger", text = "Temple pylon found", seconds = 5.0, at = { zone = 16651, x = 47.4, y = 77.7 } },
+]

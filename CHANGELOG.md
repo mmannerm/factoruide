@@ -16,6 +16,8 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 
 ### Guides
 
+- Strange Pylons now visits all three pylons and respects their live quest-log objective order.
+
 - WoW Forever: Mage guides capture the Alchemist Shop rifts in Undercity after collecting both tools, and complete Mana Surges without waiting for ordinary respawns.
 - WoW Forever: Horde guides finish Scooty's calibration in Booty Bay and can use the Gnomeregan teleporter after receiving the Goblin Transponder.
 - WoW Forever: What We Lost guides collect the mementos before sending you to bury them.
