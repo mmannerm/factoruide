@@ -1946,12 +1946,12 @@ fn pylon_npc_unlock_requires_each_member_who_needs_the_turnin() {
         p.model.initial.completed = Some(if leader {
             [unlock].into_iter().collect()
         } else {
-            Default::default()
+            std::collections::HashSet::new()
         });
         p.model.initial.mates[0].completed = if mate {
             [unlock].into_iter().collect()
         } else {
-            Default::default()
+            std::collections::HashSet::new()
         };
         let planner = planner(&p);
         let state = planner.sim().start_state(planner.planned(&[]));
