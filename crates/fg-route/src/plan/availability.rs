@@ -16,6 +16,7 @@ pub(crate) struct Availability<'v> {
     pub(crate) replaying: bool,
     /// Explicit editor steps preserve the selected optional combat, like saved replays.
     pub(crate) explicit: bool,
+    pub(crate) transport: &'v [bool],
     pub(crate) followers: &'v [Vec<u32>],
     /// The mandatory breadcrumbs to each quest (`Indexes::breadcrumbs`).
     pub(crate) breadcrumbs: &'v [Vec<u32>],
@@ -179,7 +180,11 @@ impl Availability<'_> {
     }
 
     fn keep_low_combat(&self, q: &Quest) -> bool {
-        self.replaying || self.explicit || self.params.keep_gray || q.mandatory
+        self.replaying
+            || self.explicit
+            || self.params.keep_gray
+            || q.mandatory
+            || self.model.index.get(&q.id).is_some_and(|&i| self.transport[i])
     }
 
     /// The model's selected mob level, not the quest's advertised level. Unknown levels

@@ -209,3 +209,23 @@ fn saved_editor_guides_keep_explicit_low_level_combat() {
             .any(|s| s.kind == crate::export::StepKind::Objective && s.quest == Some(900))
     );
 }
+
+#[test]
+fn transport_unlock_prerequisites_remain_available_without_becoming_mandatory() {
+    let mut p = Scenario::new()
+        .levels(46, 47)
+        .quest(
+            Q::new(900, "Unlock prerequisite")
+                .level(46)
+                .kill("Low mob", 39, 8, 1, 50.0, 50.0),
+        )
+        .quest(Q::new(901, "Portal quest").level(46).after(&[900]))
+        .quest(Q::new(902, "Unrelated").level(46).kill("Low mob", 39, 8, 1, 50.0, 50.0))
+        .build();
+    p.world.link_quests.push((901, crate::world::LinkQuestState::Taken));
+    let plan = planner(&p);
+    let s = plan.sim().initial_state();
+    assert!(!p.model.quests[0].mandatory);
+    assert!(plan.availability().can_accept(&s, 0));
+    assert!(!plan.availability().can_accept(&s, 2));
+}

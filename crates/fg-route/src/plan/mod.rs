@@ -165,7 +165,7 @@ impl<'a> Planner<'a> {
     }
 
     pub fn new(model: &'a Model, world: &'a World, params: &'a Params, profile: &'a Profile) -> Self {
-        let ix = Rc::new(Indexes::new(model, params));
+        let ix = Rc::new(Indexes::new(model, params, world));
         let mut planner = Self::with_indexes(model, world, params, profile, ix, Rc::from([]));
         let s0 = planner.sim().initial_state();
         let places = planner.places();

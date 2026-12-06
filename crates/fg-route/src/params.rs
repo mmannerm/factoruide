@@ -359,7 +359,7 @@ pub struct Params {
     /// Gray quests that lead to nothing better are taken and kept like the others (turned in when
     /// passing by); by default they are left out and given up when they go gray. Also permits
     /// optional quest combat more than five levels below the character or at/beside the gray
-    /// cutoff. Required chains and explicit guide replays are exempt from that combat filter.
+    /// cutoff. Required chains, transport unlocks, dungeon objectives and explicit guide replays are exempt.
     pub keep_gray: bool,
     /// Grinding allowed: when off, it weighs `NO_GRIND_WEIGHT` times its duration, so any quest
     /// is taken first; the guide still grinds when no quest is left.
