@@ -496,6 +496,90 @@ mod tests {
     use crate::{fixture::Fixture, job, xp::Edition};
 
     #[test]
+    fn andre_sightings_are_one_spawn_and_legacy_loot_notes_still_migrate() {
+        use crate::{
+            export::{Arg, Phrase, StepKind},
+            job::{Editor, RouteStep},
+        };
+        let conn = Fixture::new(Edition::Forever)
+            .toml(
+                r#"
+[[npc]]
+id = 990201
+name = "Collector"
+npc_flags = 2
+friendly_to = "AH"
+at = [{zone=440,x=52.0,y=28.0}]
+[[npc]]
+id = 7883
+name = "Andre Firebeard"
+level = 45
+respawn = 300
+at = [{zone=440,x=73.2,y=47.0},{zone=440,x=73.4,y=47.0},{zone=440,x=73.6,y=47.0}]
+[[item]]
+id = 8483
+name = "Wastewander Water Pouch"
+class = 12
+drops = [{npc=7883,chance=0.35}]
+[[quest]]
+id = 1707
+name = "Water Pouch Bounty"
+level = 44
+zone = 440
+giver = 990201
+objectives = [{item=8483,amount=5}]
+"#,
+            )
+            .open();
+        let req = serde_json::from_value(serde_json::json!({
+            "race":"orc","class":"shaman","from_level":49,"to_level":50,
+            "params":{"edition":"forever","all_class_quests":false,"farm_on_way":false,"common_item_sources":100,"explore_radius":0.0},
+            "start":{"level":49,"position":{"map":1446,"x":73.4,"y":47.0},"log":[{"id":1707}]}
+        })).unwrap();
+        let ov = job::Overrides::load_edition(
+            &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../overrides"),
+            Edition::Forever,
+        )
+        .unwrap();
+        let p = job::prepare(&conn, &ov, &req, &|_| {}).unwrap();
+        let o = &p.model.quests[p.model.index[&1707]].objectives[0];
+        assert_eq!(o.spawns, 1);
+        assert!(
+            o.pool.wait > 3000.0,
+            "five 35% drops from one mob require repeated respawns: {:?}",
+            o.pool
+        );
+        let mut ed = Editor::open(&conn, &ov, &req, None).unwrap();
+        let mut old = ed
+            .save(
+                &[
+                    RouteStep::Objective {
+                        quest: 1707,
+                        objective: 0,
+                        farm: false,
+                        spot: None,
+                    },
+                    RouteStep::TurnIn { quest: 1707 },
+                ],
+                vec![],
+            )
+            .unwrap();
+        let step = old
+            .route
+            .steps
+            .iter_mut()
+            .find(|s| s.kind == StepKind::Objective && s.quest == Some(1707))
+            .unwrap();
+        assert!(step.say.iter().any(|p| p.key == "objective.sources"));
+        step.say.retain(|p| p.key != "objective.sources");
+        step.say
+            .push(Phrase::new("objective.text").arg("text", Arg::Text("Keep spare bag space".into())));
+        let (steps, _) = ed.annotated_steps(&old).unwrap();
+        let saved = ed.save(&steps, vec![]).unwrap();
+        assert!(saved.route.steps.iter().any(|s| s.manual == ["Keep spare bag space"]));
+    }
+
+    #[test]
     fn unstable_motes_are_not_completed_by_another_quests_kills() {
         use crate::export::StepKind;
         use crate::job::{Editor, RouteStep};

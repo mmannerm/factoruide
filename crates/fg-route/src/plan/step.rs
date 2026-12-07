@@ -441,6 +441,14 @@ impl Simulator<'_> {
             if s.completion_error.is_some() {
                 return;
             }
+            record(
+                s,
+                Event::Stop {
+                    stop,
+                    loc,
+                    reward_xp: rewards,
+                },
+            );
             if let Some(shared) = shared {
                 for (quest, k) in shared {
                     let o = spot.expect("shared kills have an objective location");
@@ -454,14 +462,6 @@ impl Simulator<'_> {
                     );
                 }
             }
-            record(
-                s,
-                Event::Stop {
-                    stop,
-                    loc,
-                    reward_xp: rewards,
-                },
-            );
             if let Some(item) = picked {
                 record(
                     s,

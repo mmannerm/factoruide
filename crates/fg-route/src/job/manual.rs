@@ -107,17 +107,25 @@ impl Editor {
                 continue;
             };
             used[j] = true;
+            // Older exports predate generated loot-source guidance. Compare their existing
+            // generated prefix without that new phrase; changed objectives still fail closed.
+            let base_say: Vec<_> = base
+                .say
+                .iter()
+                .filter(|p| p.key != "objective.sources" || old.say.iter().any(|p| p.key == "objective.sources"))
+                .cloned()
+                .collect();
             let mut notes = old.manual.clone();
             if notes.is_empty() {
-                if !base.say.is_empty() && old.say.starts_with(&base.say) {
-                    for p in &old.say[base.say.len()..] {
+                if !base_say.is_empty() && old.say.starts_with(&base_say) {
+                    for p in &old.say[base_say.len()..] {
                         if p.key == "objective.text"
                             && let Some(Arg::Text(text)) = p.args.get("text")
                         {
                             notes.push(text.clone());
                         }
                     }
-                } else if candidate && old.say != base.say {
+                } else if candidate && old.say != base_say {
                     bail!(
                         "Cannot safely migrate a manual reminder after its generated instructions changed: {}. Keep the original guide.",
                         old.text

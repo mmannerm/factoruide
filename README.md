@@ -86,6 +86,7 @@ zones to do, the level to reach before moving on from each, and where the XP is.
   with the guide's (**Time per level** in its window).
 - Kill and loot steps name the mobs at the selected map location. When those kills also finish
   another quest, its objective is shown there before its turn-in, including in saved editor guides.
+  Forever treats Andre Firebeard’s multiple recorded positions as one spawn when estimating respawn waits.
 - Ahead, behind, changed your mind about a profession or a zone? Generate the guide again from your
   character as it is now: it becomes a new version of the guide, with the difference from the previous
   one, and you choose the version its characters follow.

@@ -501,7 +501,34 @@ fn shared_loot_is_exported_at_the_selected_camp_and_survives_editor_replay() {
                 .contains("Kill and loot Andre Firebeard at the marked location")
         );
     };
-    check(&export::build(&planner, &p.profile, &route));
+    let guide = export::build(&planner, &p.profile, &route);
+    check(&guide);
+    let pouch_step = guide
+        .steps
+        .iter()
+        .position(|s| s.quest == Some(900_001) && s.kind == StepKind::Objective)
+        .unwrap();
+    let head_step = guide
+        .steps
+        .iter()
+        .position(|s| s.quest == Some(900_000) && s.kind == StepKind::Objective)
+        .unwrap();
+    assert_eq!(
+        head_step,
+        pouch_step + 1,
+        "the real stop owns the travel, followed by shared completion"
+    );
+    assert_eq!(guide.steps[head_step].time, guide.steps[pouch_step].time);
+    assert!(
+        export::to_lua(std::slice::from_ref(&guide)).contains("Kill and loot Andre Firebeard at the marked location")
+    );
+    let french = export::render(&guide, &crate::model::Names::new("frFR"));
+    assert!(
+        french.steps[head_step]
+            .text
+            .contains("Tuer et fouiller Andre Firebeard")
+    );
+
     let edits: Vec<_> = route
         .iter()
         .map(|stop| super::Edit::Stop {
