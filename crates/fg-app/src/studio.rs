@@ -95,6 +95,17 @@ fn data_version(conn: &Connection) -> Option<String> {
     .flatten()
 }
 
+/// Issue reports include only the selected rendered texts, not every private reminder.
+fn strip_manual_notes(plan: &mut serde_json::Value) {
+    if let Some(steps) = plan.as_array_mut() {
+        for step in steps {
+            if let Some(fields) = step.as_object_mut() {
+                fields.remove("manual");
+            }
+        }
+    }
+}
+
 /// Unix seconds.
 ///
 /// # Errors
@@ -211,6 +222,7 @@ impl Studio {
                 request: serde_json::to_value(&request).map_err(|e| e.to_string())?,
                 plan: {
                     let mut plan = serde_json::to_value(&v.outcome.plan).map_err(|e| e.to_string())?;
+                    strip_manual_notes(&mut plan);
                     hide_players_in(&players, &mut plan);
                     plan
                 },
@@ -599,7 +611,8 @@ impl Studio {
         }
         let conn = host.open_db(edition)?;
         let walks = self.walks(host, edition);
-        let editor = job::Editor::open(&conn, &*host.overrides(edition)?, &v.request, Some(&walks))?;
+        let editor = job::Editor::open(&conn, &*host.overrides(edition)?, &v.request, Some(&walks))?
+            .with_retained_ready(&v.outcome)?;
         let timeline = editor.timeline(&v.outcome, &*self.names(host, edition, locale)?);
         *self.timeline.locked() = Some((key, timeline.clone()));
         Ok(timeline)
@@ -615,7 +628,7 @@ impl Studio {
         let edition = request_edition(host, &v.request);
         let conn = host.open_db(edition)?;
         let walks = self.walks(host, edition);
-        let editor = job::Editor::open(&conn, &*host.overrides(edition)?, &v.request, Some(&walks))?
+        let mut editor = job::Editor::open(&conn, &*host.overrides(edition)?, &v.request, Some(&walks))?
             .with_retained_ready(&v.outcome)?;
         let names = self.names(host, edition, locale)?;
         let (steps, rebuilt) = editor.annotated_steps(&v.outcome)?;
@@ -699,6 +712,13 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reported_plan_excludes_unselected_manual_notes() {
+        let mut plan = serde_json::json!([{ "kind": "dungeon", "dungeon": 2100, "manual": ["private note"] }]);
+        strip_manual_notes(&mut plan);
+        assert_eq!(plan, serde_json::json!([{ "kind": "dungeon", "dungeon": 2100 }]));
+    }
 
     fn players() -> Vec<(String, String)> {
         vec![

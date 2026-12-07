@@ -161,6 +161,7 @@ export function EditBar({ version, draft, saving, onSave, onDiscard, onReveal }:
   const canSave = current && errors === 0 && draft.changed && !saving;
   return (
     <div className="edit-bar">
+      {(view?.manual ?? opened.view.manual ?? []).map((note, i) => <p className="muted" key={i}>{note}</p>)}
       <span className="tag draft">{t("brouillon")}</span>
       <span className={computing ? "edit-time pending" : "edit-time"}>
         <strong>{report.total_time_text}</strong> <Delta seconds={report.total_time - baseline.total_time} /> {t("vs version {n}", { n: version.meta.version })}

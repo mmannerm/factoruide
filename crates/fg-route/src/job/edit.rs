@@ -23,13 +23,13 @@ macro_rules! route_steps {
             /// Serialized inline with its action so existing editor move/replace operations
             /// carry the reminder with that specific visit, including repeated destinations.
             Annotated {
-                manual: Vec<super::manual::ManualNote>,
+                manual: Vec<String>,
                 step: Box<RouteStep>,
             },
         }
         #[derive(Serialize, Deserialize)]
         #[serde(remote = "RouteStep", tag = "kind", rename_all = "snake_case")]
-        enum StepWire { $($variants)* #[serde(skip)] Annotated { manual: Vec<super::manual::ManualNote>, step: Box<RouteStep> } }
+        enum StepWire { $($variants)* #[serde(skip)] Annotated { manual: Vec<String>, step: Box<RouteStep> } }
     }
 }
 route_steps! {
@@ -139,7 +139,7 @@ impl<'de> Deserialize<'de> for RouteStep {
         let manual = value
             .as_object_mut()
             .and_then(|v| v.remove("manual"))
-            .map(serde_json::from_value::<Vec<super::manual::ManualNote>>)
+            .map(serde_json::from_value::<Vec<String>>)
             .transpose()
             .map_err(serde::de::Error::custom)?
             .unwrap_or_default();
@@ -178,13 +178,13 @@ impl RouteStep {
             _ => self,
         }
     }
-    pub(crate) fn manual(&self) -> &[super::manual::ManualNote] {
+    pub(crate) fn manual(&self) -> &[String] {
         match self {
             Self::Annotated { manual, .. } => manual,
             _ => &[],
         }
     }
-    pub(crate) fn with_notes(self, manual: Vec<super::manual::ManualNote>) -> Self {
+    pub(crate) fn with_notes(self, manual: Vec<String>) -> Self {
         if manual.is_empty() {
             self
         } else {
@@ -386,6 +386,7 @@ pub struct Editor {
     pub(super) prepared: Prepared,
     pub(super) ready: Vec<i64>,
     pub(super) retained: Vec<i64>,
+    pub(super) manual: Vec<super::GuideNote>,
 }
 
 /// A guide edited by hand as replayed.
@@ -514,6 +515,7 @@ impl Editor {
         }
         Ok(Self {
             retained: Vec::new(),
+            manual: Vec::new(),
             prepared,
             ready: request
                 .start
@@ -547,6 +549,7 @@ impl Editor {
             .collect();
         Self {
             retained: Vec::new(),
+            manual: Vec::new(),
             prepared,
             ready,
         }
@@ -556,7 +559,7 @@ impl Editor {
     /// Unknown quests reserve log slots; known quests keep their real state in replay.
     /// Neither case grants a turn-in or changes the saved request.
     pub fn with_retained_ready(mut self, outcome: &PlanOutcome) -> Result<Self> {
-        if outcome.explicit {
+        if outcome.explicit && !self.prepared.profile.objective_guide() {
             self.retained = self
                 .ready
                 .iter()
@@ -602,27 +605,13 @@ impl Editor {
     /// The route of a computed guide as steps to edit, and whether it was rebuilt from the
     /// guide's steps (a guide computed before the editor: its time may differ a little).
     pub fn steps(&self, outcome: &PlanOutcome) -> (Vec<RouteStep>, bool) {
-        let mut plain = outcome.clone();
-        plain.plan = outcome.plan.iter().map(|s| s.action().clone()).collect();
-        let (mut steps, rebuilt) = self.steps_plain(&plain);
-        // Migration inserts actions, but otherwise retains each action's occurrence order.
-        // Editing itself always carries notes inline; it does not use this migration match.
-        let mut used = vec![false; outcome.plan.len()];
-        for step in &mut steps {
-            if let Some((i, old)) = outcome
-                .plan
-                .iter()
-                .enumerate()
-                .find(|(i, s)| !used[*i] && s.action() == step.action())
-            {
-                used[i] = true;
-                *step = step.clone().with_notes(old.manual().to_vec());
-            }
+        if outcome.plan.iter().any(|s| !s.manual().is_empty()) {
+            return (outcome.plan.clone(), false);
         }
-        (steps, rebuilt)
+        self.steps_plain(outcome)
     }
 
-    fn steps_plain(&self, outcome: &PlanOutcome) -> (Vec<RouteStep>, bool) {
+    pub(super) fn steps_plain(&self, outcome: &PlanOutcome) -> (Vec<RouteStep>, bool) {
         if outcome.explicit {
             let mut restored = self.restore_rendered_actions(outcome);
             // Deployed annotated exports removed these instructions while retaining the quest.
@@ -1216,9 +1205,7 @@ impl Editor {
         let (steps, edits): (Vec<RouteStep>, Vec<Edit>) = together.into_iter().unzip();
         let edited = planner.edit(&edits);
         planner.validate_required_trace(&edited.trace)?;
-        let mut outcome = self.outcome(steps.clone(), &edited, notes);
-        Self::place_manual_notes(&steps, &edited, &mut outcome.route)?;
-        Ok(outcome)
+        Ok(self.outcome(steps, &edited, notes))
     }
 
     /// The empty starting draft of a manual guide; requirements apply when edits are saved.
@@ -1232,13 +1219,10 @@ impl Editor {
         let mut event_notes = vec![Vec::new(); edited.trace.len()];
         for (step, report) in steps.iter().zip(&edited.steps) {
             if let Some(n) = report.event {
-                event_notes[n].extend(step.manual().iter().filter_map(|note| match note {
-                    super::manual::ManualNote::Text(text) => Some(text.clone()),
-                    super::manual::ManualNote::Placed { .. } => None,
-                }));
+                event_notes[n].extend_from_slice(step.manual());
             }
         }
-        let route = export::build_annotated(
+        let mut route = export::build_annotated(
             &planner,
             &self.prepared.profile,
             &edited.route,
@@ -1247,7 +1231,18 @@ impl Editor {
             edited.breakdown,
             &event_notes,
         );
+        let manual = self.apply_guide_notes(&mut route);
+        // An action may become redundant after an edit. Its note remains in the plan;
+        // also show it at the guide start instead of silently losing it from the export.
+        for (step, report) in steps.iter().zip(&edited.steps) {
+            if report.event.is_none()
+                && let Some(first) = route.steps.first_mut()
+            {
+                super::manual::append(first, step.manual());
+            }
+        }
         let mut outcome = PlanOutcome {
+            manual,
             route,
             notes,
             walks: Some(self.prepared.world.terrain.memory()),

@@ -577,7 +577,7 @@ pub(crate) struct Planned {
 impl Planned {
     /// No objective nor turn-in of quest `i`: one in the log at the start is given up.
     pub(crate) fn left(&self, i: usize) -> bool {
-        self.flags[i] & 6 == 0 && !self.retained[i]
+        self.flags[i] & 6 == 0 && !self.retained.get(i).copied().unwrap_or(false)
     }
 }
 

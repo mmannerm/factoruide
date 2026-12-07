@@ -3,53 +3,12 @@ use super::{Editor, PlanOutcome, RouteStep};
 use crate::export::{self, Arg, Phrase, Step, StepKind};
 use anyhow::{Result, bail};
 
-/// Plain notes follow an action's main event. Legacy notes on automatically generated
-/// lines retain their placement within that action's trace, never across other visits.
+/// Reminders on generated lines which have no independently editable action.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(untagged)]
-pub enum ManualNote {
-    Text(String),
-    Placed { text: String, at: NoteAt },
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct NoteAt {
-    kind: StepKind,
-    quest: Option<i64>,
-    objective: Option<u8>,
-    target: Option<(export::TargetKind, i64)>,
-    from: Option<i64>,
-    line: Option<i64>,
-    background: bool,
-}
-impl NoteAt {
-    fn of(s: &Step) -> Self {
-        Self {
-            kind: s.kind,
-            quest: s.quest,
-            objective: s.objective,
-            target: s.target.as_ref().map(|t| (t.kind, t.id)),
-            from: s.from_taxi,
-            line: s.line,
-            background: s.bg,
-        }
-    }
-    fn matches(&self, s: &Step) -> bool {
-        self.kind == s.kind
-            && self.quest == s.quest
-            && self.background == s.bg
-            && self.from == s.from_taxi
-            && self.line == s.line
-            && (self.objective.is_none() || self.objective == s.objective)
-            && (self.quest.is_some() || self.target == s.target.as_ref().map(|t| (t.kind, t.id)))
-    }
-}
-impl ManualNote {
-    pub(super) fn text(&self) -> &str {
-        match self {
-            Self::Text(s) | Self::Placed { text: s, .. } => s,
-        }
-    }
+#[serde(tag = "at", rename_all = "snake_case")]
+pub enum GuideNote {
+    Start { text: String },
+    Dungeon { dungeon: i64, text: String },
 }
 
 pub(super) fn append(step: &mut Step, notes: &[String]) {
@@ -62,6 +21,18 @@ pub(super) fn append(step: &mut Step, notes: &[String]) {
         }
         step.text.push_str(text);
     }
+}
+
+fn dungeon_id(step: &Step) -> Option<i64> {
+    step.say.iter().find_map(|p| {
+        if p.key != "dungeon.run" {
+            return None;
+        }
+        match p.args.get("dungeon") {
+            Some(Arg::Zone(id, _)) => Some(*id),
+            _ => None,
+        }
+    })
 }
 
 fn same(a: &Step, b: &Step) -> bool {
@@ -78,13 +49,22 @@ impl Editor {
     /// Open notes from released rendered-only exports without changing the saved file.
     /// Once migrated, notes belong to plan actions and survive arbitrary editor movement.
     /// Ambiguous legacy text is refused rather than silently discarded or frozen as an instruction.
-    pub fn annotated_steps(&self, outcome: &PlanOutcome) -> Result<(Vec<RouteStep>, bool)> {
+    pub fn annotated_steps(&mut self, outcome: &PlanOutcome) -> Result<(Vec<RouteStep>, bool)> {
+        self.manual.clone_from(&outcome.manual);
         let (mut steps, rebuilt) = self.steps(outcome);
-        if steps.iter().any(|s| !s.manual().is_empty())
+        if outcome.plan.iter().any(|s| !s.manual().is_empty()) {
+            let mut plain = outcome.clone();
+            plain.plan = outcome.plan.iter().map(|s| s.action().clone()).collect();
+            if self.steps_plain(&plain).0 != plain.plan {
+                bail!(
+                    "This guide needs a data migration affecting annotated actions. Keep the original guide and review those actions before saving."
+                );
+            }
+            return Ok((steps, rebuilt));
+        }
+        if !outcome.manual.is_empty()
             || !outcome.route.steps.iter().any(|s| {
-                !s.manual.is_empty()
-                    || s.say.len() > 1 && s.say.last().is_some_and(|p| p.key == "objective.text")
-                    || s.say.is_empty() && !s.text.is_empty()
+                !s.manual.is_empty() || s.say.len() > 1 && s.say.last().is_some_and(|p| p.key == "objective.text")
             })
         {
             return Ok((steps, rebuilt));
@@ -107,6 +87,7 @@ impl Editor {
             .filter_map(|(i, r)| r.is_ok().then_some(i))
             .collect();
         let mut used = vec![false; generated.steps.len()];
+        let mut global = Vec::new();
         for old in &outcome.route.steps {
             let base = generated
                 .steps
@@ -127,12 +108,6 @@ impl Editor {
             used[j] = true;
             let mut notes = old.manual.clone();
             if notes.is_empty() {
-                if old.say.is_empty() && !old.text.is_empty() && old.text != base.text {
-                    bail!(
-                        "Cannot distinguish manual text from old instructions for {}. Keep the original guide.",
-                        old.text
-                    );
-                }
                 if !base.say.is_empty() && old.say.starts_with(&base.say) {
                     for p in &old.say[base.say.len()..] {
                         if p.key == "objective.text"
@@ -153,63 +128,44 @@ impl Editor {
             }
             let owner = base
                 .event
-                .and_then(|n| edited.steps.iter().position(|s| s.event.is_some_and(|end| end >= n)))
-                .map(|i| indices[i])
-                .or_else(|| (!steps.is_empty() && base.event.is_none()).then_some(0));
-            let Some(i) = owner else {
-                bail!(
-                    "Manual reminder has no editable owner: {}. Keep the original guide.",
-                    old.text
-                );
-            };
-            let mut all = steps[i].manual().to_vec();
-            all.extend(notes.into_iter().map(|text| ManualNote::Placed {
-                text,
-                at: NoteAt::of(base),
-            }));
-            steps[i] = steps[i].clone().with_notes(all);
+                .and_then(|n| edited.steps.iter().position(|s| s.event == Some(n)))
+                .map(|i| indices[i]);
+            if let Some(i) = owner {
+                let mut all = steps[i].manual().to_vec();
+                all.extend(notes);
+                steps[i] = steps[i].clone().with_notes(all);
+            } else if base.kind == StepKind::Dungeon
+                && let Some(dungeon) = dungeon_id(base)
+            {
+                global.extend(notes.into_iter().map(|text| GuideNote::Dungeon { dungeon, text }));
+            } else {
+                global.extend(notes.into_iter().map(|text| GuideNote::Start { text }));
+            }
         }
+        self.manual.extend(global);
         Ok((steps, rebuilt))
     }
 }
 
 impl Editor {
-    pub(super) fn place_manual_notes(
-        steps: &[RouteStep],
-        edited: &crate::plan::Edited,
-        route: &mut export::Route,
-    ) -> Result<()> {
-        let mut before = None;
-        for (i, (action, report)) in steps.iter().zip(&edited.steps).enumerate() {
-            for note in action.manual() {
-                let ManualNote::Placed { text, at } = note else {
-                    continue;
-                };
-                let matches: Vec<_> = route
+    pub(super) fn apply_guide_notes(&self, route: &mut export::Route) -> Vec<GuideNote> {
+        let mut kept = Vec::new();
+        for note in &self.manual {
+            let at = match note {
+                GuideNote::Start { .. } => route.steps.first_mut(),
+                GuideNote::Dungeon { dungeon, .. } => route
                     .steps
                     .iter_mut()
-                    .filter(|s| {
-                        at.matches(s)
-                            && match s.event {
-                                Some(n) => before.is_none_or(|lo| n > lo) && report.event.is_some_and(|hi| n <= hi),
-                                None => i == 0 && s.kind == StepKind::Abandon,
-                            }
-                    })
-                    .collect();
-                if matches.len() != 1 {
-                    bail!(
-                        "Manual reminder could not be placed after this edit: {text}. Keep its owning action or remove that action explicitly."
-                    );
-                }
-                append(
-                    matches.into_iter().next().expect("one checked placement"),
-                    std::slice::from_ref(text),
-                );
-            }
-            if report.event.is_some() {
-                before = report.event;
+                    .find(|s| s.kind == StepKind::Dungeon && dungeon_id(s) == Some(*dungeon)),
+            };
+            if let Some(step) = at {
+                let (GuideNote::Start { text } | GuideNote::Dungeon { text, .. }) = note;
+                append(step, std::slice::from_ref(text));
+                kept.push(note.clone());
+            } else if matches!(note, GuideNote::Start { .. }) {
+                kept.push(note.clone());
             }
         }
-        Ok(())
+        kept
     }
 }

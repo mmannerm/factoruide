@@ -8,7 +8,7 @@ use super::edit::{EditReport, Editor};
 use super::timeline::{Lines, Replay, Timeline};
 use crate::export::{Step, StepKind};
 use crate::model::{EntityKind, Loc, Names};
-use crate::plan::{Edit, Kind, State, Stop};
+use crate::plan::{Edit, Event, Kind, State, Stop};
 use crate::world::Pos;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -48,6 +48,8 @@ impl Request<'_> {
 /// place), and the timeline of those lines.
 #[derive(Debug, Clone, Serialize)]
 pub struct EditView {
+    /// Guide-level reminders without an editable action.
+    pub manual: Vec<String>,
     pub report: EditReport,
     pub lines: Vec<Step>,
     pub timeline: Timeline,
@@ -181,15 +183,38 @@ impl Editor {
                     }
                     bare
                 });
-                super::manual::append(
-                    &mut line,
-                    &step.manual().iter().map(|n| n.text().to_owned()).collect::<Vec<_>>(),
-                );
+                super::manual::append(&mut line, step.manual());
                 line.time = line.time.max(time);
                 (time, level) = (line.time, line.level);
                 line
             })
             .collect();
+        let mut lines = lines;
+        for note in &self.manual {
+            let (super::GuideNote::Start { text } | super::GuideNote::Dungeon { text, .. }) = note;
+            let index = match note {
+                super::GuideNote::Start { .. } => None,
+                super::GuideNote::Dungeon { dungeon, .. } => {
+                    let event = replay.edited.trace.iter().position(|t| match &t.event {
+                        Event::Enter { dungeon: d } => self.prepared.model.dungeons[*d].area == *dungeon,
+                        Event::Stop { stop, .. } if stop.kind == Kind::Dungeon => {
+                            self.prepared.model.dungeons[stop.index as usize].area == *dungeon
+                        }
+                        _ => false,
+                    });
+                    event.and_then(|n| {
+                        replay
+                            .edited
+                            .steps
+                            .iter()
+                            .position(|s| s.event.is_some_and(|end| end >= n))
+                    })
+                }
+            };
+            if let Some(line) = index.and_then(|i| lines.get_mut(i)) {
+                super::manual::append(line, std::slice::from_ref(text));
+            }
+        }
         let mut timeline = replay.timeline(&lines);
         if !self.add_walk_paths(&mut timeline, Some(request)) {
             return None;
@@ -205,6 +230,14 @@ impl Editor {
             r.line = None;
         }
         Some(EditView {
+            manual: self
+                .manual
+                .iter()
+                .filter_map(|n| match n {
+                    super::GuideNote::Start { text } => Some(text.clone()),
+                    super::GuideNote::Dungeon { .. } => None,
+                })
+                .collect(),
             report,
             lines,
             timeline,

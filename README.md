@@ -351,9 +351,12 @@ saving edits, including subsequent saves and addon exports. Their ownership is s
 rendered instructions for addon compatibility. Reminders add no simulated completion,
 XP or travel time.
 Older exports that appended plain-text reminders to generated instructions are recovered
-when opened in the editor. If old text cannot be safely matched to an editable action,
-opening the editor reports the problem rather than silently losing it. Removing the
-owning step also removes its reminders.
+when opened in the editor. Reminders on implicit dungeon entries stay with the dungeon;
+checkpoint and other ownerless reminders are shown at guide level. If old text cannot
+be safely distinguished from changed generated instructions,
+opening the editor reports the problem rather than silently losing it. Removing an
+annotated action removes its action notes; a dungeon checklist remains while that
+dungeon is still visited.
 Ready quests retained by older explicit exports are not reintroduced as abandon steps;
 the edited route must still pass quest-log capacity and prerequisite validation.
 
