@@ -175,7 +175,6 @@ impl Editor {
 
 impl Editor {
     pub(super) fn place_manual_notes(
-        &self,
         steps: &[RouteStep],
         edited: &crate::plan::Edited,
         route: &mut export::Route,
@@ -202,7 +201,10 @@ impl Editor {
                         "Manual reminder could not be placed after this edit: {text}. Keep its owning action or remove that action explicitly."
                     );
                 }
-                append(matches.into_iter().next().unwrap(), std::slice::from_ref(text));
+                append(
+                    matches.into_iter().next().expect("one checked placement"),
+                    std::slice::from_ref(text),
+                );
             }
             if report.event.is_some() {
                 before = report.event;

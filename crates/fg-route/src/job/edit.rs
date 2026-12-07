@@ -1217,7 +1217,7 @@ impl Editor {
         let edited = planner.edit(&edits);
         planner.validate_required_trace(&edited.trace)?;
         let mut outcome = self.outcome(steps.clone(), &edited, notes);
-        self.place_manual_notes(&steps, &edited, &mut outcome.route)?;
+        Self::place_manual_notes(&steps, &edited, &mut outcome.route)?;
         Ok(outcome)
     }
 
@@ -1234,7 +1234,7 @@ impl Editor {
             if let Some(n) = report.event {
                 event_notes[n].extend(step.manual().iter().filter_map(|note| match note {
                     super::manual::ManualNote::Text(text) => Some(text.clone()),
-                    _ => None,
+                    super::manual::ManualNote::Placed { .. } => None,
                 }));
             }
         }
