@@ -726,6 +726,13 @@ fn read_item_origins(
     })? {
         let (i, (from, id), chance, loot) = row?;
         let Some(from) = SourceKind::parse(&from) else { continue };
+        // Torwa's Pouch supplies the bait and pheromone mixture, not the twenty
+        // Un'Goro Soil samples. The stale loot edge makes bag_quest assume free
+        // soil and adds The Bait for Lar'korwi as a false held prerequisite.
+        // https://www.wowhead.com/classic/item=11568/torwas-pouch
+        if i == 11018 && from == SourceKind::Item && id == 11568 {
+            continue;
+        }
         // A container giving one of several items (Box of Assorted Parts: 9 engineering parts),
         // without a known rate: one chance in their number.
         let chance = match from {

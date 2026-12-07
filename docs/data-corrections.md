@@ -126,3 +126,16 @@ quest kills give no automatic mote credit because that buff is not known active.
 
 Sources: https://www.wowhead.com/forever/item=274964/mote-of-unstable-magic
 and https://www.wowhead.com/forever/quest=98477/unstable-magic.
+
+### Un'Goro Soil
+
+The stale soil11018/container11568 edge is ignored when reading item sources.
+Torwa's Pouch supplies Preserved Threshadon Meat and Preserved Pheromone Mixture,
+not the twenty soil samples needed by Un'Goro Soil. Its bait contents stay intact.
+The ordinary soil sources (Un'Goro dirt piles and creatures) remain available,
+so the planner includes acquisition before the return instead of assuming that
+holding The Bait for Lar'korwi supplies the soil. A live completed quest still
+needs only its turn-in. This does not prohibit the player buying tradeable soil.
+
+Sources: https://www.wowhead.com/classic/item=11568/torwas-pouch
+and https://www.wowhead.com/forever/quest=3761/ungoro-soil.
