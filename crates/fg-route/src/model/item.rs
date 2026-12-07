@@ -549,7 +549,7 @@ objectives = [{ creature = 990202, amount = 20 }]
         let p = job::prepare(&conn, &ov, &req, &|_| {}).unwrap();
         let mote = &p.model.quests[p.model.index[&990203]].objectives[0];
         assert_eq!(mote.kills, 20.0);
-        assert!(mote.credit.is_empty());
+        assert_eq!(mote.credit, Vec::<(i64, f64)>::new());
         assert!(mote.stock.is_none());
         let ed = Editor::open(&conn, &ov, &req, None).unwrap();
         let step = |quest| RouteStep::Objective {
