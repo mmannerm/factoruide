@@ -414,9 +414,12 @@ impl QuestBuilder<'_> {
     fn inside_dungeon(&self, quest: &QuestContext<'_>, row: &ObjectiveRow) -> Option<Objective> {
         let (kind, target, text, _, amount) = row;
         let target = target.unwrap_or(0);
+        // The Alliance mote quest is filed under City of Dalaran, but its motes
+        // come from the same eligible enemies as the Horde version, not a free clear.
         let quest_dungeon = quest
             .row
             .sort
+            .filter(|_| target != super::item::UNSTABLE_MOTE)
             .and_then(|s| self.sources.dungeon_by_area.get(&s).copied());
         let kind = *kind;
         let d = match kind {

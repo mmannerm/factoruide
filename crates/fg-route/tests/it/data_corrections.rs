@@ -1225,3 +1225,62 @@ fn pylon_collar_log_evidence_cannot_authorize_reaccepting_after_abandon() {
         serde_json::from_value(json!([{"kind":"abandon","quest":93568},{"kind":"accept","quest":93568}])).unwrap();
     assert!(ed.simulate(&plan, &Names::new("enUS")).errors > 0);
 }
+
+#[test]
+fn unstable_magic_requires_real_mote_collection_and_survives_editor_save() {
+    use fg_route::{export::StepKind, model::GuideObjective};
+    let conn = database_of("forever");
+    let ov = overrides(Edition::Forever);
+    for (id, race) in [(98477, "skyborne_horde"), (96603, "human")] {
+        for complete in [false, true] {
+            let mut req = request(&json!([]));
+            req.race = race.into();
+            req.class = "warrior".into();
+            req.from_level = 60;
+            req.to_level = 60;
+            req.objectives = vec![GuideObjective::Quest(id)];
+            req.start = Some(
+                serde_json::from_value(json!({
+                    "level":60, "position":{"map":1412,"x":33.5,"y":22.7},
+                    "log":[{"id":id,"complete":complete}]
+                }))
+                .unwrap(),
+            );
+            let prepared = job::prepare(&conn, &ov, &req, &|_| {}).unwrap();
+            let quest = &prepared.model.quests[prepared.model.index[&id]];
+            let mote = quest.objectives.iter().find(|o| o.loc.id == 274964).unwrap();
+            assert!(mote.stock.is_none(), "motes are not generic common loot");
+            assert!(
+                mote.credit.is_empty(),
+                "unrelated kills cannot assume an active collection buff"
+            );
+            assert!(mote.auction.is_empty(), "motes are soulbound");
+            assert!(mote.kills > 0.0 && !mote.mobs.is_empty());
+            assert_eq!(mote.count, 10.0);
+            assert!(mote.text.contains("renew the buff"));
+            assert!(mote.text.contains(if id == 98477 {
+                "Elemental Attractor"
+            } else {
+                "Arcane Censer"
+            }));
+            let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+            let editor = Editor::open(&conn, &ov, &req, None).unwrap();
+            let saved = editor.save(&out.plan, out.notes.clone()).unwrap();
+            let again = editor.save(&saved.plan, saved.notes.clone()).unwrap();
+            assert_eq!(editor.simulate(&again.plan, &Names::new("enUS")).errors, 0);
+            let steps = &again.route.steps;
+            let turnin = steps
+                .iter()
+                .position(|s| s.quest == Some(id) && s.kind == StepKind::TurnIn)
+                .unwrap();
+            let collect = steps.iter().position(|s| {
+                s.quest == Some(id) && s.kind == StepKind::Objective && s.text.contains("Mote of Unstable Magic")
+            });
+            if complete {
+                assert!(collect.is_none());
+            } else {
+                assert!(collect.unwrap() < turnin);
+            }
+        }
+    }
+}

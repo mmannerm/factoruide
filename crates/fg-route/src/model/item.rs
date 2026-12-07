@@ -24,6 +24,10 @@ const AUCTION_HOUSE: f64 = 300.0;
 const SOUL_SHARD: i64 = 6265;
 const WARLOCK: i64 = 9;
 
+// Forever's motes are soulbound and require a collection buff. Their many listed
+// droppers do not make them generic trade goods collected by arbitrary kills.
+pub(super) const UNSTABLE_MOTE: i64 = 274964;
+
 /// An auction house: where it is (middle of its auctioneers, zone), its auctioneers (ID, name).
 type AuctionHouse = (Pos, i64, Vec<(i64, String)>);
 
@@ -45,7 +49,7 @@ impl QuestBuilder<'_> {
     ) -> Result<Option<Objective>, Skip> {
         let in_given_bag =
             |bag: i64| (self.sources.item_origins.get(&target)).is_some_and(|o| o.contains(&(SourceKind::Item, bag)));
-        if quest.row.source_item.is_some_and(|s| s == target || in_given_bag(s)) {
+        if target != UNSTABLE_MOTE && quest.row.source_item.is_some_and(|s| s == target || in_given_bag(s)) {
             return Ok(None); // given when accepting, or in the bag given then (Call of Fire's satchel)
         }
         // A warlock makes its Soul Shards by draining the creatures it kills (the sources only
@@ -53,14 +57,24 @@ impl QuestBuilder<'_> {
         if target == SOUL_SHARD && self.profile.class_ids().contains(&WARLOCK) {
             return Ok(None);
         }
-        if self.bag_quest(quest.row.id, target).is_some() {
+        if target != UNSTABLE_MOTE && self.bag_quest(quest.row.id, target).is_some() {
             return Ok(None); // in the bag another quest gives, held in the log (`Quest::pre_held`)
         }
         let name = self.sources.entities.name(EntityKind::Item, target);
         let count =
             amount.unwrap_or_else(|| count_for(&quest.requirements, &name).unwrap_or(self.params.default_item_count));
         let places = self.item_places(quest, target, count);
-        let text = text.unwrap_or_else(|| format!("{name} x{count}"));
+        let text = if target == UNSTABLE_MOTE {
+            let tool = quest.row.source_item.map_or_else(
+                || "your Elemental Attractor or Arcane Censer".into(),
+                |id| self.sources.entities.name(EntityKind::Item, id),
+            );
+            format!(
+                "Keep {tool} active while killing the listed enemies; renew the buff as needed and loot {name} x{count}. Using the item alone gives no motes."
+            )
+        } else {
+            text.unwrap_or_else(|| format!("{name} x{count}"))
+        };
         let at = |pos, zone| Loc {
             pos,
             zone,
@@ -82,7 +96,8 @@ impl QuestBuilder<'_> {
         } else {
             &places.objects[..]
         };
-        let common = places.vendors.is_empty()
+        let common = target != UNSTABLE_MOTE
+            && places.vendors.is_empty()
             && places.sources.iter().filter(|(t, _)| *t == SourceKind::Npc).count() >= self.params.common_item_sources;
         let objective = if common {
             Self::common_loot(at(quest.anchor, quest.zone), &text, count, self.params.common_item_time)
@@ -143,7 +158,8 @@ impl QuestBuilder<'_> {
             // Every mob dropping it gives progress when killed, wherever (for another quest).
             let credit: Vec<(i64, f64)> = (places.sources.iter())
                 .filter(|(t, id)| {
-                    *t == SourceKind::Npc
+                    target != UNSTABLE_MOTE
+                        && *t == SourceKind::Npc
                         && (self.params.allow_elite || !self.sources.entities.is_elite(*id))
                         && !self.sources.entities.friendly.contains(id)
                 })
@@ -169,8 +185,9 @@ impl QuestBuilder<'_> {
             }
         } else if let Some(handed) = self.handed_by(quest.row.id, target, &places) {
             handed
-        } else if (self.params.auction_items.contains(&target)
-            || self.params.auction_house && !self.sources.entities.not_sold.contains(&target))
+        } else if target != UNSTABLE_MOTE
+            && (self.params.auction_items.contains(&target)
+                || self.params.auction_house && !self.sources.entities.not_sold.contains(&target))
             && !self.auction_houses().is_empty()
         {
             // Made by a profession: bought, from the auction house nearest the quest giver.
@@ -193,7 +210,7 @@ impl QuestBuilder<'_> {
                 .any(|(t, id)| *t == SourceKind::Npc && self.sources.entities.is_elite(*id))
         {
             return Err("objective item from elite mobs");
-        } else if self.params.approx_sources && !self.sources.tokens.contains(&target) {
+        } else if target != UNSTABLE_MOTE && self.params.approx_sources && !self.sources.tokens.contains(&target) {
             // Unknown source: mobs of the quest level around the quest giver.
             Objective {
                 kills: count / self.params.default_drop_chance * self.per_player,
@@ -477,6 +494,104 @@ impl QuestBuilder<'_> {
 #[cfg(test)]
 mod tests {
     use crate::{fixture::Fixture, job, xp::Edition};
+
+    #[test]
+    fn unstable_motes_are_not_completed_by_another_quests_kills() {
+        use crate::export::StepKind;
+        use crate::job::{Editor, RouteStep};
+        let conn = Fixture::new(Edition::Classic)
+            .toml(
+                r#"
+[[npc]]
+id = 990201
+name = "Collector"
+npc_flags = 2
+friendly_to = "AH"
+at = [{ zone = 40, x = 56.0, y = 47.0 }]
+[[npc]]
+id = 990202
+name = "Spellcaster"
+level = 25
+at = [{ zone = 40, x = 42.0, y = 72.0 }]
+[[item]]
+id = 274964
+name = "Mote of Unstable Magic"
+class = 15
+drops = [{ npc = 990202, chance = 0.5 }]
+[[quest]]
+id = 990203
+name = "Collect motes"
+level = 25
+zone = 40
+giver = 990201
+objectives = [{ item = 274964, amount = 10 }]
+[[quest]]
+id = 990204
+name = "Cull spellcasters"
+level = 25
+zone = 40
+giver = 990201
+objectives = [{ creature = 990202, amount = 20 }]
+"#,
+            )
+            .open();
+        let req = serde_json::from_value(serde_json::json!({
+            "race":"human","class":"warrior","from_level":30,"to_level":31,
+            "params":{"edition":"classic","all_class_quests":false,"farm_on_way":false,"common_item_sources":1,"explore_radius":0.0},
+            "start":{"level":30,"position":{"map":1436,"x":56.0,"y":47.0},"log":[{"id":990203},{"id":990204}]}
+        }))
+        .unwrap();
+        let ov = job::Overrides::load_edition(
+            &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../overrides"),
+            Edition::Classic,
+        )
+        .unwrap();
+        let p = job::prepare(&conn, &ov, &req, &|_| {}).unwrap();
+        let mote = &p.model.quests[p.model.index[&990203]].objectives[0];
+        assert_eq!(mote.kills, 20.0);
+        assert_eq!(mote.credit, Vec::<(i64, f64)>::new());
+        assert!(mote.stock.is_none());
+        let ed = Editor::open(&conn, &ov, &req, None).unwrap();
+        let step = |quest| RouteStep::Objective {
+            quest,
+            objective: 0,
+            farm: false,
+            spot: None,
+        };
+        let out = ed
+            .save(
+                &[step(990204), step(990203), RouteStep::TurnIn { quest: 990203 }],
+                vec![],
+            )
+            .unwrap();
+        let cull = out
+            .route
+            .steps
+            .iter()
+            .position(|s| s.quest == Some(990204) && s.kind == StepKind::Objective)
+            .unwrap();
+        let collect = out
+            .route
+            .steps
+            .iter()
+            .position(|s| s.quest == Some(990203) && s.kind == StepKind::Objective)
+            .unwrap();
+        let turnin = out
+            .route
+            .steps
+            .iter()
+            .position(|s| s.quest == Some(990203) && s.kind == StepKind::TurnIn)
+            .unwrap();
+        assert!(cull < collect && collect < turnin);
+        assert_eq!(out.route.steps[collect].mob_ids, vec![990202]);
+        // Whole-route fighting includes the final grind to the target level. Compare
+        // the collection step itself: prior kills must not reduce its twenty kills.
+        let report = ed.simulate(&[step(990204), step(990203)], &crate::model::Names::new("enUS"));
+        let alone = ed.simulate(&[step(990203)], &crate::model::Names::new("enUS"));
+        assert_eq!(report.steps[1].status, "done");
+        assert!(report.steps[1].xp > 0);
+        assert_eq!(report.steps[1].xp, alone.steps[0].xp);
+    }
 
     fn outdoor_collection() -> job::Prepared {
         let conn = Fixture::new(Edition::Classic)
