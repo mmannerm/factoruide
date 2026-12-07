@@ -769,7 +769,7 @@ impl<'r> Replay<'r> {
                     via.push([p.x as f32, p.y as f32]);
                 }
                 // The run of a dungeon entered: counted with the stop inside it that enters it.
-                Event::Farm { .. } | Event::Reward { .. } | Event::Enter { .. } => {}
+                Event::SharedObjective { .. } | Event::Farm { .. } | Event::Reward { .. } | Event::Enter { .. } => {}
                 Event::Stop { stop, loc, .. } => {
                     let walk = walking.min(e.time - t).max(0.0);
                     if apart(&at, &loc.pos) {

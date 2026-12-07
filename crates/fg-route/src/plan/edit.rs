@@ -614,7 +614,8 @@ impl Planner<'_> {
                     // reputation).
                     Event::GrindReputation { kills, .. } => Edit::Grind { mobs: kills },
                     // A dungeon is entered by its first stop inside.
-                    Event::Reward { .. }
+                    Event::SharedObjective { .. }
+                    | Event::Reward { .. }
                     | Event::Enter { .. }
                     | Event::Farm { .. }
                     | Event::Shortcut { .. }
@@ -648,7 +649,11 @@ fn is_action(event: &Event) -> bool {
     !matches!(
         event,
         // A dungeon is entered by the first step inside it: part of that step.
-        Event::Farm { .. } | Event::Reward { .. } | Event::Shortcut { .. } | Event::Enter { .. }
+        Event::SharedObjective { .. }
+            | Event::Farm { .. }
+            | Event::Reward { .. }
+            | Event::Shortcut { .. }
+            | Event::Enter { .. }
     )
 }
 

@@ -72,6 +72,25 @@ impl StepWriter<'_> {
         let mut step = self.blank(t);
         let place = match &t.event {
             Event::Reward { .. } | Event::Farm { .. } => None,
+            Event::SharedObjective { stop, loc, mobs } => {
+                let q = &self.planner.model.quests[stop.index as usize];
+                let Kind::Objective(k) = stop.kind else { unreachable!() };
+                let mut o = q.objectives[k as usize].clone();
+                o.loc.pos = loc.pos;
+                o.loc.zone = loc.zone;
+                o.loc.inside = loc.inside;
+                o.loc.floor = loc.floor;
+                o.mobs = mobs
+                    .iter()
+                    .filter(|(id, _)| o.credit.iter().any(|(m, _)| m == id))
+                    .cloned()
+                    .collect();
+                debug_assert!(!o.mobs.is_empty(), "shared credit comes from these mobs");
+                o.spots = None;
+                let place = self.quest_stop(&mut step, *stop, &o.loc, Some(&o));
+                step.bg = false;
+                place
+            }
             Event::Abandon { quest } => self.abandon(&mut step, *quest),
             Event::Fly { from, to } => self.fly(&mut step, *from, *to),
             Event::Link { first, last } => self.link(&mut step, *first, *last),
@@ -128,7 +147,7 @@ impl StepWriter<'_> {
             Event::Sell { vendor } => self.sell(&mut step, *vendor),
             Event::Stop { stop, loc, .. } if !stop.is_quest() => self.visit(&mut step, *stop, loc),
             Event::Stop { stop, loc, reward_xp } => {
-                let place = self.quest_stop(&mut step, *stop, loc);
+                let place = self.quest_stop(&mut step, *stop, loc, None);
                 if stop.kind == Kind::TurnIn {
                     // A conservative shared estimate for older addons; current group guides use each player's award.
                     step.reward_xp = Some(reward_xp.iter().copied().filter(|&xp| xp > 0).min().unwrap_or(0));
@@ -143,7 +162,7 @@ impl StepWriter<'_> {
         // In a dungeon (entering it, or a stop inside): a zone of its own, the dungeon.
         let dungeon = match &t.event {
             Event::Enter { dungeon } => Some(*dungeon),
-            Event::Stop { stop, loc, .. } => match stop.kind {
+            Event::Stop { stop, loc, .. } | Event::SharedObjective { stop, loc, .. } => match stop.kind {
                 Kind::Dungeon => Some(stop.index as usize),
                 _ => loc.inside.map(usize::from),
             },
@@ -153,7 +172,7 @@ impl StepWriter<'_> {
             step.zone = Some(self.planner.model.dungeons[d].name.clone());
         }
         // Done inside a dungeon, where on its floor when known.
-        if let Event::Stop { loc, .. } = &t.event {
+        if let Event::Stop { loc, .. } | Event::SharedObjective { loc, .. } = &t.event {
             step.inside |= loc.inside.is_some();
             let round = |v: f32| (f64::from(v) * 100.0).round() / 100.0;
             step.floor = loc.floor.map(|f| MapPointOut {
@@ -447,6 +466,26 @@ impl StepWriter<'_> {
         }
         step.say.push(objective_phrase(o));
         Self::vendors(step, o);
+        // Dungeon objectives have their own merged quest text. Vendors own their buying text.
+        if o.loc.kind == EntityKind::Item
+            && o.kills > 0.0
+            && !o.mobs.is_empty()
+            && o.dungeon_of().is_none()
+            && o.vendors.is_empty()
+        {
+            step.say.push(
+                Phrase::new("objective.sources").arg(
+                    "mobs",
+                    Arg::List(
+                        o.mobs
+                            .iter()
+                            .take(4)
+                            .map(|(id, name)| Arg::Npc(*id, name.clone()))
+                            .collect(),
+                    ),
+                ),
+            );
+        }
     }
 
     /// An item bought: the vendor at the place named, its supply when limited (it may be sold
@@ -899,7 +938,7 @@ impl StepWriter<'_> {
     }
 
     /// Accept, objective or turn-in of a quest.
-    fn quest_stop(&self, step: &mut Step, stop: Stop, loc: &Loc) -> Place {
+    fn quest_stop(&self, step: &mut Step, stop: Stop, loc: &Loc, shared: Option<&Objective>) -> Place {
         let q = &self.planner.model.quests[stop.index as usize];
         step.quest = Some(q.id);
         step.quest_name = Some(q.name.clone());
@@ -978,7 +1017,7 @@ impl StepWriter<'_> {
             }
             Kind::Objective(k) => {
                 // At the place the route went to (one of its alternatives).
-                let o = q.objectives[k as usize].nearest(&loc.pos);
+                let o = shared.unwrap_or_else(|| q.objectives[k as usize].nearest(&loc.pos));
                 Self::objective(step, o, k);
                 if o.dungeon_of().is_none() {
                     step.spots = self.spots(o.spots.as_ref(), &loc.pos, loc.zone);

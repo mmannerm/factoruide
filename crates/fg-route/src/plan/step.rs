@@ -388,10 +388,11 @@ impl Simulator<'_> {
     /// hopeless are given up before and after: the next stop is judged (`valid`) on the log left
     /// once the level reached here has made some of them gray, as the player would see it.
     pub(crate) fn apply(&self, s: &mut State, stop: Stop, mut trace: Option<&mut Vec<Timed>>) {
+        let traced = trace.is_some();
         let mut record = recorder(&mut trace);
         self.abandon_hopeless(s, &mut record);
         let before = s.time;
-        self.do_apply(s, stop, &mut record);
+        self.do_apply(s, stop, traced, &mut record);
         self.keep_lowest(s);
         self.count_desync(s, s.time - before);
         self.catch_up(s, &mut record);
@@ -403,7 +404,7 @@ impl Simulator<'_> {
         self.abandon_hopeless(s, &mut record);
     }
 
-    fn do_apply(&self, s: &mut State, stop: Stop, record: &mut impl FnMut(&State, Event)) {
+    fn do_apply(&self, s: &mut State, stop: Stop, traced: bool, record: &mut impl FnMut(&State, Event)) {
         if Self::already_done(s, stop) {
             return;
         }
@@ -435,7 +436,8 @@ impl Simulator<'_> {
             } else {
                 [0; crate::job::GROUP_MAX]
             };
-            let picked = self.do_stop(s, stop, spot, &rewards);
+            let mut shared = traced.then(Vec::new);
+            let picked = self.do_stop(s, stop, spot, &rewards, &mut shared);
             if s.completion_error.is_some() {
                 return;
             }
@@ -447,6 +449,19 @@ impl Simulator<'_> {
                     reward_xp: rewards,
                 },
             );
+            if let Some(shared) = shared {
+                for (quest, k) in shared {
+                    let o = spot.expect("shared kills have an objective location");
+                    record(
+                        s,
+                        Event::SharedObjective {
+                            stop: Stop::quest(quest, Kind::Objective(k)),
+                            loc: o.loc.clone(),
+                            mobs: o.mobs.clone(),
+                        },
+                    );
+                }
+            }
             if let Some(item) = picked {
                 record(
                     s,
@@ -891,13 +906,14 @@ impl Simulator<'_> {
         stop: Stop,
         spot: Option<&Objective>,
         rewards: &[i64; crate::job::GROUP_MAX],
+        shared: &mut Option<Vec<(u32, u8)>>,
     ) -> Option<i64> {
         let i = stop.index as usize;
         match stop.kind {
             Kind::Accept => self.accept(s, stop.index),
             Kind::Objective(k) => {
                 let o = spot.unwrap_or(&self.quest(stop.index).objectives[k as usize]);
-                self.complete_objective(s, stop.index, k, o);
+                self.complete_objective(s, stop.index, k, o, shared);
             }
             Kind::TurnIn => return self.turn_in(s, stop.index, rewards),
             Kind::LearnFlight => {
@@ -921,7 +937,14 @@ impl Simulator<'_> {
     /// Kill or use what objective `k` of `quest` still needs at place `here`. Objects gathered
     /// among the mobs of an objective done just before (or mobs killed among the objects), close
     /// by, take part of the time, and kills there wait for respawns with theirs (`Together`).
-    fn complete_objective(&self, s: &mut State, quest: u32, k: u8, here: &Objective) {
+    fn complete_objective(
+        &self,
+        s: &mut State,
+        quest: u32,
+        k: u8,
+        here: &Objective,
+        shared: &mut Option<Vec<(u32, u8)>>,
+    ) {
         if s.objectives[quest as usize] & (1 << k) != 0 {
             return;
         }
@@ -931,7 +954,7 @@ impl Simulator<'_> {
                 ..Together::default()
             };
         }
-        let (kills, gathers) = self.objective_work(s, quest, k, here);
+        let (kills, gathers) = self.objective_work(s, quest, k, here, shared);
         self.together(s, kills, gathers);
     }
 
@@ -967,7 +990,14 @@ impl Simulator<'_> {
 
     /// Do what objective `k` of `quest` still needs at place `o` (one of its `alts` or itself),
     /// returning the time of its kills and the rest (objects, fixed extra time).
-    fn objective_work(&self, s: &mut State, quest: u32, k: u8, o: &Objective) -> (f64, f64) {
+    fn objective_work(
+        &self,
+        s: &mut State,
+        quest: u32,
+        k: u8,
+        o: &Objective,
+        shared: &mut Option<Vec<(u32, u8)>>,
+    ) -> (f64, f64) {
         let i = quest as usize;
         // The share done before the route (a character met in game), whatever the place: this
         // place's kills (or uses) are left for the rest.
@@ -1013,14 +1043,22 @@ impl Simulator<'_> {
         let mob_xp = (kills * self.combat().mob_xp(s.level, o)) as i64;
         s.spent.mob_xp += self.growth().gain_kills(s, mob_xp);
         self.hold(s, i, k);
-        self.credit_kills(s, quest, k, o, kills);
+        self.credit_kills(s, quest, k, o, kills, shared);
         (kill_work, uses * self.params.object_time)
     }
 
     /// The `kills` of objective `k` of `quest` at `o` count for the other objectives of the log
     /// wanting those mobs, wherever they are done, as in the game: their share done
     /// (`State::started`), the objective done once it is whole.
-    fn credit_kills(&self, s: &mut State, quest: u32, k: u8, o: &Objective, kills: f64) {
+    fn credit_kills(
+        &self,
+        s: &mut State,
+        quest: u32,
+        k: u8,
+        o: &Objective,
+        kills: f64,
+        shared: &mut Option<Vec<(u32, u8)>>,
+    ) {
         if kills <= 0.0 || o.mobs.is_empty() {
             return;
         }
@@ -1045,6 +1083,9 @@ impl Simulator<'_> {
                 if total >= 1.0 - 1e-9 {
                     s.started.retain(|e| !(e.0 == j && e.1 == k2));
                     self.hold(s, ju, k2);
+                    if let Some(shared) = shared {
+                        shared.push((j, k2));
+                    }
                 }
             }
         }

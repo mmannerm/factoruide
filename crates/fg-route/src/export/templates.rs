@@ -200,6 +200,20 @@ pub(super) const TEMPLATES: &[(&str, [&str; 9])] = &[
         ],
     ),
     (
+        "objective.sources",
+        [
+            "Kill and loot {mobs} at the marked location",
+            "Tuer et fouiller {mobs} à l’emplacement indiqué",
+            "{mobs} am markierten Ort töten und plündern",
+            "Mata y despoja a {mobs} en el lugar marcado",
+            "Mate e saqueie {mobs} no local marcado",
+            "Убейте и обыщите {mobs} в отмеченном месте",
+            "표시된 위치에서 {mobs} 처치 및 전리품 획득",
+            "在标记位置击杀并拾取{mobs}的战利品",
+            "在標記位置擊殺並拾取{mobs}的戰利品",
+        ],
+    ),
+    (
         "objective.text",
         [
             "{text}", "{text}", "{text}", "{text}", "{text}", "{text}", "{text}", "{text}", "{text}",

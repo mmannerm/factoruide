@@ -166,6 +166,13 @@ pub enum Event {
         pos: Pos,
         zone: i64,
     },
+    /// Another quest objective completed by the mobs killed at this stop. Derived on replay,
+    /// not an additional trip or combat action.
+    SharedObjective {
+        stop: Stop,
+        loc: Loc,
+        mobs: Vec<(i64, String)>,
+    },
     Stop {
         stop: Stop,
         loc: Loc,

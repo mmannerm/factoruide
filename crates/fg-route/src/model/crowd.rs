@@ -92,6 +92,13 @@ impl QuestBuilder<'_> {
             for (q, _) in self.sources.entities.points(self.world, kind, id) {
                 if q.dist(&o.loc.pos) <= SPOT && !points.iter().any(|x| x.dist(&q) < Guards::ONE_POINT) {
                     points.push(q);
+                    // Forever's merged sightings contain several nearby coordinates for this
+                    // one named NPC, not a pack of Andres. Keep the locations for routing,
+                    // but charge respawns when farming him repeatedly for ordinary loot.
+                    // https://forevergoblin.trade/mob/7883-andre-firebeard (one spawn)
+                    if self.params.edition == crate::xp::Edition::Forever && kind == EntityKind::Npc && id == 7883 {
+                        break;
+                    }
                 }
             }
         }
