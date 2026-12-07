@@ -1284,3 +1284,54 @@ fn unstable_magic_requires_real_mote_collection_and_survives_editor_save() {
         }
     }
 }
+
+#[test]
+fn ungoro_soil_requires_collection_without_torwas_pouch() {
+    use fg_route::{export::StepKind, model::GuideObjective};
+    let conn = database_of("forever");
+    let ov = overrides(Edition::Forever);
+    for (id, race) in [(3761, "skyborne_horde"), (3764, "human")] {
+        for complete in [false, true] {
+            let mut req = request(&json!([]));
+            req.race = race.into();
+            req.from_level = 60;
+            req.to_level = 60;
+            req.objectives = vec![GuideObjective::Quest(id)];
+            req.start = Some(
+                serde_json::from_value(json!({
+                    "level":60,"position":{"map":1456,"x":76.6,"y":23.22},
+                    "log":[{"id":id,"complete":complete}]
+                }))
+                .unwrap(),
+            );
+            let p = job::prepare(&conn, &ov, &req, &|_| {}).unwrap();
+            let q = &p.model.quests[p.model.index[&id]];
+            let soil = q.objectives.iter().find(|o| o.loc.id == 11018).unwrap();
+            assert_eq!(soil.count, 20.0);
+            assert_eq!(soil.loc.zone, 490);
+            assert!(soil.uses > 0.0 || soil.kills > 0.0);
+            assert!(soil.stock.is_none());
+            let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+            let ed = Editor::open(&conn, &ov, &req, None).unwrap();
+            let saved = ed.save(&out.plan, out.notes.clone()).unwrap();
+            let saved = ed.save(&saved.plan, saved.notes.clone()).unwrap();
+            let steps = &saved.route.steps;
+            assert!(
+                !steps.iter().any(|s| s.quest == Some(4292)),
+                "soil must not require the bait quest"
+            );
+            let turnin = steps
+                .iter()
+                .position(|s| s.quest == Some(id) && s.kind == StepKind::TurnIn)
+                .unwrap();
+            let collect = steps.iter().position(|s| {
+                s.quest == Some(id) && s.kind == StepKind::Objective && s.target.as_ref().is_some_and(|t| t.id == 11018)
+            });
+            if complete {
+                assert!(collect.is_none());
+            } else {
+                assert!(collect.unwrap() < turnin);
+            }
+        }
+    }
+}
