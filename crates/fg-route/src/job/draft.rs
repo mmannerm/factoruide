@@ -221,7 +221,6 @@ impl Editor {
         }
         // What the page does not show (the addon's: sentences as phrases, prerequisites, other
         // places), and the report's lines (`lines` has them).
-        let mut lines = lines;
         for l in &mut lines {
             (l.say, l.alt, l.pre, l.pre_any, l.spots, l.spells, l.mob_ids) = Default::default();
         }
