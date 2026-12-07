@@ -121,7 +121,8 @@ Attractor/Arcane Censer buff. Its many creature sources must not use the common
 trade-goods shortcut or auction/unknown-source fallback. Routes retain actual
 collection locations and combat (or a source-backed dungeon objective), with a
 reminder to renew the buff. Drop rates remain estimates where source data has
-none; buff renewal is player-managed, not a simulated aura timer.
+none; buff renewal is player-managed, not a simulated aura timer. Unrelated
+quest kills give no automatic mote credit because that buff is not known active.
 
 Sources: https://www.wowhead.com/forever/item=274964/mote-of-unstable-magic
 and https://www.wowhead.com/forever/quest=98477/unstable-magic.

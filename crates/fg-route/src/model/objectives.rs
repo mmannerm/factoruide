@@ -335,12 +335,6 @@ impl QuestBuilder<'_> {
 
     /// One objective; None when there is nothing to do for it (the item is given on accepting).
     fn objective(&self, quest: &QuestContext<'_>, mut row: ObjectiveRow) -> Result<Option<Objective>, Skip> {
-        if row.0 == ObjectiveKind::Item && row.1 == Some(super::item::UNSTABLE_MOTE) {
-            let count = row.4.unwrap_or(1);
-            row.2 = Some(format!(
-                "Keep Elemental Attractor (Horde) or Arcane Censer (Alliance) active while killing the listed enemies; renew the buff as needed and loot Mote of Unstable Magic x{count}. Using the item alone gives no motes."
-            ));
-        }
         let mut conversation = false;
         if matches!(
             row.0,

@@ -1250,10 +1250,19 @@ fn unstable_magic_requires_real_mote_collection_and_survives_editor_save() {
             let quest = &prepared.model.quests[prepared.model.index[&id]];
             let mote = quest.objectives.iter().find(|o| o.loc.id == 274964).unwrap();
             assert!(mote.stock.is_none(), "motes are not generic common loot");
+            assert!(
+                mote.credit.is_empty(),
+                "unrelated kills cannot assume an active collection buff"
+            );
             assert!(mote.auction.is_empty(), "motes are soulbound");
             assert!(mote.kills > 0.0 && !mote.mobs.is_empty());
             assert_eq!(mote.count, 10.0);
             assert!(mote.text.contains("renew the buff"));
+            assert!(mote.text.contains(if id == 98477 {
+                "Elemental Attractor"
+            } else {
+                "Arcane Censer"
+            }));
             let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
             let editor = Editor::open(&conn, &ov, &req, None).unwrap();
             let saved = editor.save(&out.plan, out.notes.clone()).unwrap();
