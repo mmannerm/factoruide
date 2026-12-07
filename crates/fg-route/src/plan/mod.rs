@@ -139,6 +139,7 @@ pub struct Planner<'a> {
     /// grinding by itself. Each of them is a step of the route (`Edit`), so that each step does
     /// one thing and can be moved or removed apart.
     explicit: bool,
+    pub(crate) retained: &'a [i64],
 }
 
 impl<'a> Planner<'a> {
@@ -212,6 +213,7 @@ impl<'a> Planner<'a> {
             abort: None,
             share: None,
             explicit: false,
+            retained: &[],
         }
     }
 
@@ -254,6 +256,10 @@ impl<'a> Planner<'a> {
         Self { explicit: true, ..self }
     }
 
+    pub(crate) fn retaining(self, retained: &'a [i64]) -> Self {
+        Self { retained, ..self }
+    }
+
     /// The same planner checking each incremental evaluation of its search against a full
     /// replay, panicking when they differ (slow: for tests).
     #[must_use]
@@ -266,6 +272,7 @@ impl<'a> Planner<'a> {
     pub fn replaying(&self) -> Self {
         Self {
             mode: Mode::Replay,
+            retained: self.retained,
             ..Self::with_indexes(
                 self.model,
                 self.world,

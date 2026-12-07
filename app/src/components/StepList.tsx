@@ -493,12 +493,12 @@ function Row({ top, i, steps, card, spans, quests, active, found, onSelect, chec
       )}
       {edit && step?.kind === "grind" && (
         <span className="sl-num" onClick={(e) => e.stopPropagation()} title={t("Mobs à tuer")}>
-          <NumberInput value={step.mobs} min={1} max={2000} onChange={(mobs) => mobs >= 1 && edit.onReplace(i, { kind: "grind", mobs: Math.round(mobs) })} aria-label={t("Mobs à tuer")} />
+          <NumberInput value={step.mobs} min={1} max={2000} onChange={(mobs) => mobs >= 1 && edit.onReplace(i, { ...step, kind: "grind", mobs: Math.round(mobs) })} aria-label={t("Mobs à tuer")} />
         </span>
       )}
       {edit && step?.kind === "grind_to" && (
         <span className="sl-num" onClick={(e) => e.stopPropagation()} title={t("Niveau à atteindre")}>
-          <NumberInput value={step.level} min={2} max={70} onChange={(level) => level >= 2 && edit.onReplace(i, { kind: "grind_to", level: Math.round(level) })} aria-label={t("Niveau à atteindre")} />
+          <NumberInput value={step.level} min={2} max={70} onChange={(level) => level >= 2 && edit.onReplace(i, { ...step, kind: "grind_to", level: Math.round(level) })} aria-label={t("Niveau à atteindre")} />
         </span>
       )}
       {ding && <span className="sl-ding">{t("NIV. {n}", { n: ding })}</span>}

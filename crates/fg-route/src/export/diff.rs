@@ -821,6 +821,7 @@ mod tests {
             child_name: None,
             text: format!("{} {id}", kind.as_str()),
             say: Vec::new(),
+            manual: Vec::new(),
             icon: None,
             notes: Vec::new(),
             target,

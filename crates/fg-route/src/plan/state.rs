@@ -570,13 +570,14 @@ pub struct Breakdown {
 #[derive(Default)]
 pub(crate) struct Planned {
     pub(crate) flags: Vec<u8>,
+    pub(crate) retained: Vec<bool>,
     pub(crate) accept_at: Vec<u32>,
 }
 
 impl Planned {
     /// No objective nor turn-in of quest `i`: one in the log at the start is given up.
     pub(crate) fn left(&self, i: usize) -> bool {
-        self.flags[i] & 6 == 0
+        self.flags[i] & 6 == 0 && !self.retained.get(i).copied().unwrap_or(false)
     }
 }
 

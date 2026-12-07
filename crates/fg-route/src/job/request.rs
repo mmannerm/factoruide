@@ -202,6 +202,9 @@ impl PlanRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlanOutcome {
+    /// Guide-level reminders on generated lines, independent of editable action ownership.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub manual: Vec<super::GuideNote>,
     pub route: Route,
     /// Human readable notes: skipped quests, class quests not planned...
     pub notes: Vec<String>,

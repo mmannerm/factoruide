@@ -183,6 +183,9 @@ pub struct Step {
     /// The step's sentences, language-neutral.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub say: Vec<Phrase>,
+    /// User-authored reminders, separate from regenerated instructions and quest data notes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub manual: Vec<String>,
     /// How its quest is taken or its objective done (`notes::ICONS`), written with the notes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
@@ -328,6 +331,7 @@ impl Step {
             child_name: None,
             text: String::new(),
             say: Vec::new(),
+            manual: Vec::new(),
             icon: None,
             notes: Vec::new(),
             target: None,

@@ -311,6 +311,7 @@ impl StepWriter<'_> {
             child_name: None,
             text: String::new(),
             say: Vec::new(),
+            manual: Vec::new(),
             icon: None,
             notes: Vec::new(),
             target: None,
@@ -855,6 +856,7 @@ impl StepWriter<'_> {
             };
             for ks in groups {
                 let mut step = run.clone();
+                step.manual.clear();
                 step.kind = StepKind::Objective;
                 step.quest = Some(q.id);
                 step.quest_name = Some(q.name.clone());

@@ -8,7 +8,7 @@ use super::edit::{EditReport, Editor};
 use super::timeline::{Lines, Replay, Timeline};
 use crate::export::{Step, StepKind};
 use crate::model::{EntityKind, Loc, Names};
-use crate::plan::{Edit, Kind, State, Stop};
+use crate::plan::{Edit, Event, Kind, State, Stop};
 use crate::world::Pos;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -48,6 +48,8 @@ impl Request<'_> {
 /// place), and the timeline of those lines.
 #[derive(Debug, Clone, Serialize)]
 pub struct EditView {
+    /// Guide-level reminders without an editable action.
+    pub manual: Vec<String>,
     pub report: EditReport,
     pub lines: Vec<Step>,
     pub timeline: Timeline,
@@ -115,7 +117,8 @@ pub struct PlaceAt {
 
 /// The kind of guide step a step of the draft writes.
 fn kind_of(step: &RouteStep) -> StepKind {
-    match step {
+    match step.action() {
+        RouteStep::Annotated { .. } => unreachable!("action is unwrapped"),
         RouteStep::Accept { .. } => StepKind::Accept,
         RouteStep::Objective { .. } => StepKind::Objective,
         RouteStep::TurnIn { .. } => StepKind::TurnIn,
@@ -171,27 +174,61 @@ impl Editor {
                     if let RouteStep::Accept { quest }
                     | RouteStep::TurnIn { quest }
                     | RouteStep::Abandon { quest }
-                    | RouteStep::Objective { quest, .. } = *step
+                    | RouteStep::Objective { quest, .. } = *step.action()
                     {
                         bare.quest = Some(quest);
                     }
-                    if let RouteStep::Objective { objective, .. } = *step {
+                    if let RouteStep::Objective { objective, .. } = *step.action() {
                         bare.objective = Some(objective);
                     }
                     bare
                 });
+                super::manual::append(&mut line, step.manual());
                 line.time = line.time.max(time);
                 (time, level) = (line.time, line.level);
                 line
             })
             .collect();
+        let mut lines = lines;
+        for note in &self.manual {
+            let (super::GuideNote::Start { text } | super::GuideNote::Dungeon { text, .. }) = note;
+            let index = match note {
+                super::GuideNote::Start { .. } => None,
+                super::GuideNote::Dungeon { dungeon, .. } => {
+                    let event = replay.edited.trace.iter().position(|t| match &t.event {
+                        Event::Enter { dungeon: d } => self.prepared.model.dungeons[*d].area == *dungeon,
+                        Event::Stop { stop, .. } if stop.kind == Kind::Dungeon => {
+                            self.prepared.model.dungeons[stop.index as usize].area == *dungeon
+                        }
+                        _ => false,
+                    });
+                    event.and_then(|n| {
+                        replay
+                            .edited
+                            .steps
+                            .iter()
+                            .position(|s| s.event.is_some_and(|end| end >= n))
+                            .and_then(|index| {
+                                resolved
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(_, r)| r.is_ok())
+                                    .nth(index)
+                                    .map(|(i, _)| i)
+                            })
+                    })
+                }
+            };
+            if let Some(line) = index.and_then(|i| lines.get_mut(i)) {
+                super::manual::append(line, std::slice::from_ref(text));
+            }
+        }
         let mut timeline = replay.timeline(&lines);
         if !self.add_walk_paths(&mut timeline, Some(request)) {
             return None;
         }
         // What the page does not show (the addon's: sentences as phrases, prerequisites, other
         // places), and the report's lines (`lines` has them).
-        let mut lines = lines;
         for l in &mut lines {
             (l.say, l.alt, l.pre, l.pre_any, l.spots, l.spells, l.mob_ids) = Default::default();
         }
@@ -200,6 +237,14 @@ impl Editor {
             r.line = None;
         }
         Some(EditView {
+            manual: self
+                .manual
+                .iter()
+                .filter_map(|n| match n {
+                    super::GuideNote::Start { text } => Some(text.clone()),
+                    super::GuideNote::Dungeon { .. } => None,
+                })
+                .collect(),
             report,
             lines,
             timeline,
