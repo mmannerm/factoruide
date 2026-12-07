@@ -183,3 +183,64 @@ fn grindable(writer: &StepWriter<'_>, step: &Step, level: i64) -> bool {
             >= MIN_MOBS
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        export,
+        model::testing::{Q, Scenario},
+        plan::{Edit, Event, Kind, Planner, Stop},
+    };
+
+    #[test]
+    fn manual_notes_on_moved_grind_stay_in_export() {
+        let p = Scenario::new()
+            .levels(10, 12)
+            .mobs(1, 70.0, 50.0, 10, 20)
+            .quest(Q::new(1, "Camp").level(10).giver(1, 70.0, 50.0))
+            .quest(Q::new(2, "Town").level(10).giver(1, 10.0, 50.0))
+            .build();
+        let planner = Planner::new(&p.model, &p.world, &p.params, &p.profile).explicit();
+        let accept = |id| Edit::Stop {
+            stop: Stop {
+                kind: Kind::Accept,
+                index: p.model.index[&id] as u32,
+            },
+            farm: false,
+            spot: None,
+        };
+        let edits = [accept(1), accept(2), Edit::GrindTo { level: 11 }];
+        let mut edited = planner.edit(&edits);
+        let n = edited.steps[2].event.unwrap();
+        // A recorded planned grind at a town without mobs: the exporter relocates it.
+        let town = &p.model.quests[p.model.index[&2]].starts[0];
+        let Event::Grind { near, zone, .. } = &mut edited.trace[n].event else {
+            panic!("planned grind");
+        };
+        *near = town.pos;
+        *zone = town.zone;
+        let mut notes = vec![Vec::new(); edited.trace.len()];
+        notes[n].push("Camp grind reminder".into());
+        let route = export::build_annotated(
+            &planner,
+            &p.profile,
+            &edited.route,
+            &edited.trace,
+            edited.breakdown.total,
+            edited.breakdown,
+            &notes,
+        );
+        let camp = route.steps.iter().find(|s| s.quest == Some(1)).unwrap();
+        let town = route.steps.iter().find(|s| s.quest == Some(2)).unwrap();
+        let noted: Vec<_> = route
+            .steps
+            .iter()
+            .filter(|s| s.manual.contains(&"Camp grind reminder".into()))
+            .collect();
+        assert_eq!(noted.len(), 1);
+        assert_eq!(noted[0].world, camp.world);
+        assert_ne!(noted[0].world, town.world);
+        assert_eq!(noted[0].text.matches("Camp grind reminder").count(), 1);
+        assert!(export::to_lua(&[route]).contains("Camp grind reminder"));
+    }
+}

@@ -352,7 +352,10 @@ rendered instructions for addon compatibility. Reminders add no simulated comple
 XP or travel time.
 Older exports that appended plain-text reminders to generated instructions are recovered
 when opened in the editor. Reminders on implicit dungeon entries stay with the dungeon;
-checkpoint and other ownerless reminders are shown at guide level. If old text cannot
+checkpoint and other ownerless reminders are shown at guide level and exported at guide start.
+Notes on actions that no longer do anything are also exported at guide start.
+Text-only (format-1) notes cannot be recovered. An already annotated guide that needs
+a data migration cannot be opened for editing until its notes are reviewed during migration. If old text cannot
 be safely distinguished from changed generated instructions,
 opening the editor reports the problem rather than silently losing it. Removing an
 annotated action removes its action notes; a dungeon checklist remains while that

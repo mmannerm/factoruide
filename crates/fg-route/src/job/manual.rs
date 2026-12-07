@@ -1,6 +1,7 @@
 //! Restore deployed reminders once, then carry them with the editable action.
 use super::{Editor, PlanOutcome, RouteStep};
 use crate::export::{self, Arg, Phrase, Step, StepKind};
+use crate::plan::{Event, Kind};
 use anyhow::{Result, bail};
 
 /// Reminders on generated lines which have no independently editable action.
@@ -57,7 +58,7 @@ impl Editor {
             plain.plan = outcome.plan.iter().map(|s| s.action().clone()).collect();
             if self.steps_plain(&plain).0 != plain.plan {
                 bail!(
-                    "This guide needs a data migration affecting annotated actions. Keep the original guide and review those actions before saving."
+                    "This annotated guide needs a data migration and cannot be safely edited. Keep the original guide; its notes must be reviewed when migrating the route."
                 );
             }
             return Ok((steps, rebuilt));
@@ -134,8 +135,16 @@ impl Editor {
                 let mut all = steps[i].manual().to_vec();
                 all.extend(notes);
                 steps[i] = steps[i].clone().with_notes(all);
-            } else if base.kind == StepKind::Dungeon
-                && let Some(dungeon) = dungeon_id(base)
+            } else if let Some(dungeon) = base
+                .event
+                .and_then(|n| match &edited.trace[n].event {
+                    Event::Enter { dungeon } => Some(self.prepared.model.dungeons[*dungeon].area),
+                    Event::Stop { stop, .. } if stop.kind == Kind::Dungeon => {
+                        Some(self.prepared.model.dungeons[stop.index as usize].area)
+                    }
+                    _ => None,
+                })
+                .or_else(|| dungeon_id(base))
             {
                 global.extend(notes.into_iter().map(|text| GuideNote::Dungeon { dungeon, text }));
             } else {

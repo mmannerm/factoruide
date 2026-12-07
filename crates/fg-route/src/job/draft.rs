@@ -208,6 +208,14 @@ impl Editor {
                             .steps
                             .iter()
                             .position(|s| s.event.is_some_and(|end| end >= n))
+                            .and_then(|index| {
+                                resolved
+                                    .iter()
+                                    .enumerate()
+                                    .filter(|(_, r)| r.is_ok())
+                                    .nth(index)
+                                    .map(|(i, _)| i)
+                            })
                     })
                 }
             };

@@ -477,6 +477,10 @@ fn manual_notes_on_dungeon_and_inside_objectives_survive_save_and_translation() 
     let mut value = serde_json::to_value(&plan[i]).unwrap();
     value["manual"] = serde_json::json!(["Inside objective reminder"]);
     plan[i] = serde_json::from_value(value).unwrap();
+    let mut value = serde_json::to_value(&plan[i + 1]).unwrap();
+    assert_eq!(value["kind"], "objective");
+    value["manual"] = serde_json::json!(["Second objective reminder"]);
+    plan[i + 1] = serde_json::from_value(value).unwrap();
     let saved = e.save(&plan, vec![]).unwrap();
     assert!(
         saved
@@ -484,6 +488,13 @@ fn manual_notes_on_dungeon_and_inside_objectives_survive_save_and_translation() 
             .steps
             .iter()
             .any(|s| s.manual.contains(&"Inside objective reminder".to_owned()))
+    );
+    assert!(
+        saved
+            .route
+            .steps
+            .iter()
+            .any(|s| s.manual.contains(&"Second objective reminder".into()))
     );
     let dungeon: RouteStep = serde_json::from_value(serde_json::json!({
         "kind": "dungeon", "dungeon": 900, "manual": ["Explicit run reminder"]
@@ -698,4 +709,122 @@ fn manual_notes_do_not_block_unannotated_format_one_or_reinterpret_objective_gui
         serde_json::to_value(&actual.route).unwrap(),
         serde_json::to_value(&expected.route).unwrap()
     );
+}
+
+#[test]
+fn manual_notes_on_generated_dungeon_quest_stay_with_dungeon() {
+    use fg_route::export::{Arg, Phrase, StepKind};
+    use fg_route::testing::{At, Obj};
+    let mut p = Scenario::new()
+        .levels(48, 58)
+        .dungeon("Temple", 1, 70.0, 50.0)
+        .quest(
+            Q::new(1, "Enter Temple").level(48).giver(1, 40.0, 40.0).objective(
+                Obj::kill(
+                    "Troll",
+                    48,
+                    2,
+                    At {
+                        zone: 1,
+                        x: 70.0,
+                        y: 50.0,
+                    },
+                )
+                .inside(0),
+            ),
+        )
+        .quest(
+            Q::new(2, "Boss loot").level(48).giver(1, 40.0, 40.0).objective(
+                Obj::kill(
+                    "Boss",
+                    48,
+                    1,
+                    At {
+                        zone: 1,
+                        x: 70.0,
+                        y: 50.0,
+                    },
+                )
+                .inside(0),
+            ),
+        )
+        .build();
+    p.model.quests[p.model.index[&2]].objectives[0].dungeon = Some(0);
+    let mut e = Editor::from_prepared(p);
+    let plan = vec![
+        RouteStep::Accept { quest: 1 },
+        RouteStep::Accept { quest: 2 },
+        RouteStep::Objective {
+            quest: 1,
+            objective: 0,
+            farm: false,
+            spot: None,
+        },
+        RouteStep::TurnIn { quest: 1 },
+        RouteStep::TurnIn { quest: 2 },
+    ];
+    let mut old = e.save(&plan, vec![]).unwrap();
+    let line = old
+        .route
+        .steps
+        .iter_mut()
+        .find(|s| s.quest == Some(2) && s.kind == StepKind::Objective)
+        .unwrap();
+    assert_eq!(line.say[0].key, "dungeon.quest");
+    line.say
+        .push(Phrase::new("objective.text").arg("text", Arg::Text("Loot the boss".into())));
+    let (plan, _) = e.annotated_steps(&old).unwrap();
+    let saved = e.save(&plan, vec![]).unwrap();
+    assert_eq!(
+        saved.manual,
+        [fg_route::job::GuideNote::Dungeon {
+            dungeon: 900,
+            text: "Loot the boss".into()
+        }]
+    );
+    assert!(
+        saved
+            .route
+            .steps
+            .iter()
+            .any(|s| s.kind == StepKind::Dungeon && s.manual == ["Loot the boss"])
+    );
+    let mut plan = plan;
+    plan.insert(
+        2,
+        serde_json::from_value(serde_json::json!({"kind":"dungeon", "dungeon":900,"manual":["Run checklist"]}))
+            .unwrap(),
+    );
+    let saved = e.save(&plan, vec![]).unwrap();
+    assert_eq!(
+        saved
+            .route
+            .steps
+            .iter()
+            .filter(|s| s.text.contains("Run checklist"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn manual_notes_refuse_a_required_data_migration() {
+    let (mut e, mut old) = leveling(25).guide();
+    old.explicit = false;
+    old.plan.retain(|s| !matches!(s, RouteStep::Train { .. }));
+    let i = old
+        .plan
+        .iter()
+        .position(|s| matches!(s, RouteStep::Accept { .. }))
+        .unwrap();
+    let mut action = serde_json::to_value(&old.plan[i]).unwrap();
+    action["manual"] = serde_json::json!(["Keep this reminder"]);
+    old.plan[i] = serde_json::from_value(action).unwrap();
+    assert!(
+        e.annotated_steps(&old)
+            .unwrap_err()
+            .to_string()
+            .contains("data migration")
+    );
+    assert!(serde_json::to_string(&old).unwrap().contains("Keep this reminder"));
 }

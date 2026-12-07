@@ -264,7 +264,6 @@ impl StepWriter<'_> {
             height: at.height,
             path: Vec::new(),
             members: None,
-            manual: Vec::new(),
             ..grind.clone()
         }
     }
