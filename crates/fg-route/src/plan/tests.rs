@@ -435,6 +435,126 @@ fn kills_of_one_mob_count_for_every_quest_wanting_it() {
     }
 }
 
+/// A collection stop can finish a Wanted quest, but the player still needs an explicit
+/// kill/loot instruction at that camp before the head's turn-in. It is not another fight.
+#[test]
+fn shared_loot_is_exported_at_the_selected_camp_and_survives_editor_replay() {
+    use crate::export::{self, StepKind};
+    let mut p = shared_camp();
+    let head = &mut p.model.quests[0].objectives[0];
+    head.loc.kind = crate::model::EntityKind::Item;
+    head.loc.id = 9246;
+    head.loc.name = "Firebeard's Head".into();
+    head.text = "Firebeard's Head".into();
+    head.item = true;
+    head.count = 1.0;
+    head.kills = 1.0;
+    head.credit = vec![(1, 1.0)];
+    head.mobs = vec![(1, "Andre Firebeard".into())];
+    let pouch = &mut p.model.quests[1].objectives[0];
+    pouch.loc.kind = crate::model::EntityKind::Item;
+    pouch.loc.id = 8483;
+    pouch.loc.name = "Wastewander Water Pouch".into();
+    pouch.text = "Wastewander Water Pouch".into();
+    pouch.mobs = vec![(1, "Andre Firebeard".into())];
+    let route = [
+        Stop::quest(1, Kind::Objective(0)),
+        Stop::quest(0, Kind::TurnIn),
+        Stop::quest(1, Kind::TurnIn),
+    ];
+    let planner = planner(&p);
+    let no_trace = planner.simulate_full(&route, None).unwrap();
+    let mut trace = Vec::new();
+    let traced = planner.simulate_full(&route, Some(&mut trace)).unwrap();
+    assert_eq!(no_trace.0, traced.0);
+    assert_eq!(no_trace.1.fighting, traced.1.fighting);
+    assert_eq!(no_trace.1.travel, traced.1.travel);
+    let check = |guide: &export::Route| {
+        let head = guide
+            .steps
+            .iter()
+            .position(|s| s.quest == Some(900_000) && s.kind == StepKind::Objective)
+            .unwrap();
+        let handin = guide
+            .steps
+            .iter()
+            .position(|s| s.quest == Some(900_000) && s.kind == StepKind::TurnIn)
+            .unwrap();
+        let pouch = guide
+            .steps
+            .iter()
+            .find(|s| s.quest == Some(900_001) && s.kind == StepKind::Objective)
+            .unwrap();
+        assert!(head < handin);
+        let head = &guide.steps[head];
+        assert!(!head.bg);
+        assert_eq!(head.world, pouch.world);
+        assert_eq!(head.mob_ids, vec![1]);
+        assert!(head.text.contains("Firebeard's Head"));
+        assert!(
+            head.text
+                .contains("Kill and loot Andre Firebeard at the marked location")
+        );
+        assert!(
+            pouch
+                .text
+                .contains("Kill and loot Andre Firebeard at the marked location")
+        );
+    };
+    check(&export::build(&planner, &p.profile, &route));
+    let edits: Vec<_> = route
+        .iter()
+        .map(|stop| super::Edit::Stop {
+            stop: *stop,
+            farm: false,
+            spot: None,
+        })
+        .collect();
+    let expanded = planner.expand(&edits);
+    assert!(
+        !expanded
+            .iter()
+            .any(|e| matches!(e, super::Edit::Stop {stop, ..} if *stop == Stop::quest(0, Kind::Objective(0))))
+    );
+    let edited = planner.edit(&expanded);
+    assert_eq!(edited.errors(), 0);
+    check(&export::build_traced(
+        &planner,
+        &p.profile,
+        &route,
+        &edited.trace,
+        traced.1.total,
+        traced.1,
+    ));
+}
+
+/// A different source of the same generic item does not satisfy the named target quest.
+#[test]
+fn another_collection_camp_does_not_credit_the_named_target() {
+    let mut p = shared_camp();
+    p.model.quests[1].objectives[0].mobs = vec![(2, "Other pouch source".into())];
+    p.model.quests[1].objectives[0].loc.pos.x += 2000.0;
+    let planner = planner(&p);
+    let sim = planner.sim();
+    let mut state = sim.initial_state();
+    let mut trace = Vec::new();
+    sim.apply(&mut state, Stop::quest(1, Kind::Objective(0)), Some(&mut trace));
+    assert_eq!(state.objectives[0], 0);
+    assert!(
+        !trace
+            .iter()
+            .any(|t| matches!(t.event, super::Event::SharedObjective { .. }))
+    );
+    assert!(
+        planner
+            .simulate_full(
+                &[Stop::quest(1, Kind::Objective(0)), Stop::quest(0, Kind::TurnIn)],
+                None
+            )
+            .is_none()
+    );
+}
+
 /// The construction takes the quest wanting the same mobs, given where the character stands,
 /// before going to the camp: quest 1 is not in the log yet.
 #[test]

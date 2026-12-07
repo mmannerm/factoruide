@@ -72,6 +72,29 @@ impl StepWriter<'_> {
         let mut step = self.blank(t);
         let place = match &t.event {
             Event::Reward { .. } | Event::Farm { .. } => None,
+            Event::SharedObjective { stop, loc, mobs } => {
+                let q = &self.planner.model.quests[stop.index as usize];
+                let Kind::Objective(k) = stop.kind else { unreachable!() };
+                let mut o = q.objectives[k as usize].nearest(&loc.pos).clone();
+                o.loc.pos = loc.pos;
+                o.loc.zone = loc.zone;
+                o.loc.inside = loc.inside;
+                o.loc.floor = loc.floor;
+                o.mobs = mobs
+                    .iter()
+                    .filter(|(id, _)| o.credit.iter().any(|(m, _)| m == id))
+                    .cloned()
+                    .collect();
+                let place = self.quest_stop(&mut step, *stop, &o.loc);
+                // Use the actual camp and its sources, not another alternative of this quest.
+                step.say.clear();
+                step.mobs.clear();
+                step.mob_ids.clear();
+                step.spots.clear();
+                step.bg = false;
+                Self::objective(&mut step, &o, k);
+                place
+            }
             Event::Abandon { quest } => self.abandon(&mut step, *quest),
             Event::Fly { from, to } => self.fly(&mut step, *from, *to),
             Event::Link { first, last } => self.link(&mut step, *first, *last),
@@ -143,7 +166,7 @@ impl StepWriter<'_> {
         // In a dungeon (entering it, or a stop inside): a zone of its own, the dungeon.
         let dungeon = match &t.event {
             Event::Enter { dungeon } => Some(*dungeon),
-            Event::Stop { stop, loc, .. } => match stop.kind {
+            Event::Stop { stop, loc, .. } | Event::SharedObjective { stop, loc, .. } => match stop.kind {
                 Kind::Dungeon => Some(stop.index as usize),
                 _ => loc.inside.map(usize::from),
             },
@@ -153,7 +176,7 @@ impl StepWriter<'_> {
             step.zone = Some(self.planner.model.dungeons[d].name.clone());
         }
         // Done inside a dungeon, where on its floor when known.
-        if let Event::Stop { loc, .. } = &t.event {
+        if let Event::Stop { loc, .. } | Event::SharedObjective { loc, .. } = &t.event {
             step.inside |= loc.inside.is_some();
             let round = |v: f32| (f64::from(v) * 100.0).round() / 100.0;
             step.floor = loc.floor.map(|f| MapPointOut {
@@ -446,6 +469,12 @@ impl StepWriter<'_> {
             }
         }
         step.say.push(objective_phrase(o));
+        if o.kills > 0.0 && !o.mobs.is_empty() {
+            step.say.push(Phrase::new("objective.sources").arg(
+                "mobs",
+                Arg::List(o.mobs.iter().map(|(id, name)| Arg::Npc(*id, name.clone())).collect()),
+            ));
+        }
         Self::vendors(step, o);
     }
 
