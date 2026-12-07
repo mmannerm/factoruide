@@ -113,3 +113,15 @@ that completion, avoiding a circular unlock.
 Sieve before repairing either pylon. Objective ordering retains the original quest-log slots.
 The bundled data has no supported collar pickup: a logged quest can be completed, but a fresh
 character cannot be routed to an invented giver or assumed drop. No drop-rate estimate is added.
+
+### Unstable Magic motes
+
+Mote of Unstable Magic (274964) is bind-on-pickup and requires the Elemental
+Attractor/Arcane Censer buff. Its many creature sources must not use the common
+trade-goods shortcut or auction/unknown-source fallback. Routes retain actual
+collection locations and combat (or a source-backed dungeon objective), with a
+reminder to renew the buff. Drop rates remain estimates where source data has
+none; buff renewal is player-managed, not a simulated aura timer.
+
+Sources: https://www.wowhead.com/forever/item=274964/mote-of-unstable-magic
+and https://www.wowhead.com/forever/quest=98477/unstable-magic.

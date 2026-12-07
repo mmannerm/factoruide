@@ -24,6 +24,10 @@ const AUCTION_HOUSE: f64 = 300.0;
 const SOUL_SHARD: i64 = 6265;
 const WARLOCK: i64 = 9;
 
+// Forever's motes are soulbound and require a collection buff. Their many listed
+// droppers do not make them generic trade goods collected by arbitrary kills.
+pub(super) const UNSTABLE_MOTE: i64 = 274964;
+
 /// An auction house: where it is (middle of its auctioneers, zone), its auctioneers (ID, name).
 type AuctionHouse = (Pos, i64, Vec<(i64, String)>);
 
@@ -45,7 +49,7 @@ impl QuestBuilder<'_> {
     ) -> Result<Option<Objective>, Skip> {
         let in_given_bag =
             |bag: i64| (self.sources.item_origins.get(&target)).is_some_and(|o| o.contains(&(SourceKind::Item, bag)));
-        if quest.row.source_item.is_some_and(|s| s == target || in_given_bag(s)) {
+        if target != UNSTABLE_MOTE && quest.row.source_item.is_some_and(|s| s == target || in_given_bag(s)) {
             return Ok(None); // given when accepting, or in the bag given then (Call of Fire's satchel)
         }
         // A warlock makes its Soul Shards by draining the creatures it kills (the sources only
@@ -53,7 +57,7 @@ impl QuestBuilder<'_> {
         if target == SOUL_SHARD && self.profile.class_ids().contains(&WARLOCK) {
             return Ok(None);
         }
-        if self.bag_quest(quest.row.id, target).is_some() {
+        if target != UNSTABLE_MOTE && self.bag_quest(quest.row.id, target).is_some() {
             return Ok(None); // in the bag another quest gives, held in the log (`Quest::pre_held`)
         }
         let name = self.sources.entities.name(EntityKind::Item, target);
@@ -82,7 +86,8 @@ impl QuestBuilder<'_> {
         } else {
             &places.objects[..]
         };
-        let common = places.vendors.is_empty()
+        let common = target != UNSTABLE_MOTE
+            && places.vendors.is_empty()
             && places.sources.iter().filter(|(t, _)| *t == SourceKind::Npc).count() >= self.params.common_item_sources;
         let objective = if common {
             Self::common_loot(at(quest.anchor, quest.zone), &text, count, self.params.common_item_time)
@@ -169,8 +174,9 @@ impl QuestBuilder<'_> {
             }
         } else if let Some(handed) = self.handed_by(quest.row.id, target, &places) {
             handed
-        } else if (self.params.auction_items.contains(&target)
-            || self.params.auction_house && !self.sources.entities.not_sold.contains(&target))
+        } else if target != UNSTABLE_MOTE
+            && (self.params.auction_items.contains(&target)
+                || self.params.auction_house && !self.sources.entities.not_sold.contains(&target))
             && !self.auction_houses().is_empty()
         {
             // Made by a profession: bought, from the auction house nearest the quest giver.
@@ -193,7 +199,7 @@ impl QuestBuilder<'_> {
                 .any(|(t, id)| *t == SourceKind::Npc && self.sources.entities.is_elite(*id))
         {
             return Err("objective item from elite mobs");
-        } else if self.params.approx_sources && !self.sources.tokens.contains(&target) {
+        } else if target != UNSTABLE_MOTE && self.params.approx_sources && !self.sources.tokens.contains(&target) {
             // Unknown source: mobs of the quest level around the quest giver.
             Objective {
                 kills: count / self.params.default_drop_chance * self.per_player,
