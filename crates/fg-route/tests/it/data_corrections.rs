@@ -1335,3 +1335,73 @@ fn ungoro_soil_requires_collection_without_torwas_pouch() {
         }
     }
 }
+
+#[test]
+fn plucky_johnson_dialogue_survives_planning_editor_and_addon_export() {
+    use fg_route::{export::StepKind, model::GuideObjective};
+    let conn = database_of("forever");
+    let ov = overrides(Edition::Forever);
+    for (accepted, complete) in [(false, false), (true, false), (true, true)] {
+        let mut req = request(&json!([]));
+        req.race = "orc".into();
+        req.class = "mage".into();
+        req.from_level = 35;
+        req.to_level = 35;
+        req.objectives = vec![GuideObjective::Quest(1950)];
+        req.start = Some(
+            serde_json::from_value(json!({
+                "level":35, "completed":[1949],
+                "position":{"map":1441,"x":78.3,"y":75.7},
+                "log": if accepted {json!([{"id":1950,"complete":complete}])} else {json!([])}
+            }))
+            .unwrap(),
+        );
+        let prepared = job::prepare(&conn, &ov, &req, &|_| {}).unwrap();
+        let quest = &prepared.model.quests[prepared.model.index[&1950]];
+        assert_eq!(quest.objectives.len(), 1);
+        let talk = &quest.objectives[0];
+        assert_eq!(talk.loc.id, 6626);
+        assert_eq!(talk.count, 1.0);
+        assert_eq!(talk.kills, 0.0);
+        assert!(talk.credit.is_empty() && talk.mobs.is_empty());
+        let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+        let editor = Editor::open(&conn, &ov, &req, None).unwrap();
+        let saved = editor.save(&out.plan, out.notes.clone()).unwrap();
+        let again = editor.save(&saved.plan, saved.notes.clone()).unwrap();
+        assert_eq!(editor.simulate(&again.plan, &Names::new("enUS")).errors, 0);
+        let steps = &again.route.steps;
+        assert_eq!(
+            steps
+                .iter()
+                .filter(|s| s.quest == Some(1950) && s.kind == StepKind::Accept)
+                .count(),
+            usize::from(!accepted)
+        );
+        let objectives: Vec<_> = steps
+            .iter()
+            .filter(|s| s.quest == Some(1950) && s.kind == StepKind::Objective)
+            .collect();
+        assert_eq!(objectives.len(), usize::from(!complete));
+        if let Some(step) = objectives.first() {
+            assert_eq!(step.slot, Some(1));
+            assert_eq!(step.target.as_ref().unwrap().id, 6626);
+            assert!(step.text.contains("/beckon") && step.text.contains("secret phrase"));
+            assert!(!step.text.contains("Kill") && step.mob_ids.is_empty());
+            assert!(
+                step.time
+                    < steps
+                        .iter()
+                        .find(|s| s.quest == Some(1950) && s.kind == StepKind::TurnIn)
+                        .unwrap()
+                        .time
+            );
+        }
+        let lua = job::guides_lua(&conn, &ov, Edition::Forever, vec![(again.route.clone(), 1, 1)]).unwrap();
+        assert_eq!(lua.contains("/beckon"), !complete);
+        assert!(!lua.contains("Kill \"Plucky\" Johnson"));
+        if accepted && !complete {
+            let premature: Vec<RouteStep> = serde_json::from_value(json!([{"kind":"turn_in","quest":1950}])).unwrap();
+            assert!(editor.simulate(&premature, &Names::new("enUS")).errors > 0);
+        }
+    }
+}

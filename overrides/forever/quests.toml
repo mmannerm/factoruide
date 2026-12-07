@@ -235,3 +235,10 @@ turn_in_after = [93394]
 [[quest]]
 id = 93609
 turn_in_after = [93394]
+
+# Get the Scoop grants one secret-phrase credit through dialogue, not NPC kills.
+# Keep the original NPC and objective slot so saved quest-log progress still matches.
+# https://www.wowhead.com/forever/quest=1950/get-the-scoop
+[[quest]]
+id = 1950
+interactions = [{ npc = 6626, text = "Target the chicken Plucky Johnson, use /beckon, then talk to him in human form to learn the secret phrase", conversation = true }]
