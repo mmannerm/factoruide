@@ -632,7 +632,7 @@ fn manual_notes_on_generated_grind_remain_guide_level() {
         .say
         .push(Phrase::new("objective.text").arg("text", Arg::Text("Final grind reminder".into())));
     let (plan, _) = e.annotated_steps(&old).unwrap();
-    assert!(plan.is_empty());
+    assert_eq!(plan, [] as [RouteStep; 0]);
     let requests = fg_route::job::Requests::default();
     assert_eq!(
         e.view(&plan, &Names::default(), &requests.next()).unwrap().manual,
@@ -660,6 +660,7 @@ fn manual_notes_on_generated_grind_remain_guide_level() {
 
 #[test]
 fn manual_notes_do_not_block_unannotated_format_one_or_reinterpret_objective_guides() {
+    use fg_route::job::{LogQuest, StartState};
     let mut e = editor().0;
     let mut old = guide().clone();
     old.route.format = 1;
@@ -669,7 +670,6 @@ fn manual_notes_do_not_block_unannotated_format_one_or_reinterpret_objective_gui
     }
     assert!(e.annotated_steps(&old).is_ok());
 
-    use fg_route::job::{LogQuest, StartState};
     let setup = || {
         Editor::from_prepared(
             Scenario::new()
