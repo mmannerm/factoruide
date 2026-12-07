@@ -311,6 +311,7 @@ impl StepWriter<'_> {
             child_name: None,
             text: String::new(),
             say: Vec::new(),
+            manual: Vec::new(),
             icon: None,
             notes: Vec::new(),
             target: None,

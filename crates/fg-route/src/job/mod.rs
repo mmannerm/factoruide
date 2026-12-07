@@ -9,6 +9,8 @@ mod error;
 mod event;
 mod flights;
 mod group;
+mod manual;
+pub use manual::{ManualNote, NoteAt};
 mod notes;
 mod objectives;
 mod options;
@@ -226,7 +228,11 @@ pub(crate) fn plan_prepared(
         notes: prepared.notes.clone(),
         walks: walks.map(|_| prepared.world.terrain.memory()),
     };
-    let editor = Editor { prepared };
+    let editor = Editor {
+        prepared,
+        ready: Vec::new(),
+        retained: Vec::new(),
+    };
     editor.set_walks(&mut outcome);
     Ok((outcome, editor.prepared))
 }

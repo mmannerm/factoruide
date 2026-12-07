@@ -115,7 +115,8 @@ pub struct PlaceAt {
 
 /// The kind of guide step a step of the draft writes.
 fn kind_of(step: &RouteStep) -> StepKind {
-    match step {
+    match step.action() {
+        RouteStep::Annotated { .. } => unreachable!("action is unwrapped"),
         RouteStep::Accept { .. } => StepKind::Accept,
         RouteStep::Objective { .. } => StepKind::Objective,
         RouteStep::TurnIn { .. } => StepKind::TurnIn,
@@ -171,15 +172,19 @@ impl Editor {
                     if let RouteStep::Accept { quest }
                     | RouteStep::TurnIn { quest }
                     | RouteStep::Abandon { quest }
-                    | RouteStep::Objective { quest, .. } = *step
+                    | RouteStep::Objective { quest, .. } = *step.action()
                     {
                         bare.quest = Some(quest);
                     }
-                    if let RouteStep::Objective { objective, .. } = *step {
+                    if let RouteStep::Objective { objective, .. } = *step.action() {
                         bare.objective = Some(objective);
                     }
                     bare
                 });
+                super::manual::append(
+                    &mut line,
+                    &step.manual().iter().map(|n| n.text().to_owned()).collect::<Vec<_>>(),
+                );
                 line.time = line.time.max(time);
                 (time, level) = (line.time, line.level);
                 line

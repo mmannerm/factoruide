@@ -346,6 +346,17 @@ completionist runs. Optional chains can be skipped even when later steps have
 higher-level mobs. Required combat prefers a reachable non-low source when available.
 Explicit editor replay preserves previously saved guides.
 
+Manual reminders in an imported guide remain attached to their quest or dungeon when
+saving edits, including subsequent saves and addon exports. Their ownership is stored on the editable action; the text is also included in the
+rendered instructions for addon compatibility. Reminders add no simulated completion,
+XP or travel time.
+Older exports that appended plain-text reminders to generated instructions are recovered
+when opened in the editor. If old text cannot be safely matched to an editable action,
+opening the editor reports the problem rather than silently losing it. Removing the
+owning step also removes its reminders.
+Ready quests retained by older explicit exports are not reintroduced as abandon steps;
+the edited route must still pass quest-log capacity and prerequisite validation.
+
 ## License
 
 The code is under the MIT license ([LICENSE](LICENSE)). The quest databases (`data/`) are under

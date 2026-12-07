@@ -50,6 +50,12 @@ impl Planner<'_> {
         let n = self.model.quests.len();
         let mut planned = Planned {
             flags: vec![0; n],
+            retained: self
+                .model
+                .quests
+                .iter()
+                .map(|q| self.retained.contains(&q.id))
+                .collect(),
             accept_at: vec![u32::MAX; n],
         };
         for (k, stop) in route.iter().enumerate() {

@@ -946,7 +946,7 @@ export interface ContributionPreview {
 }
 
 /** A step of a guide's route by game IDs, what the guide editor changes; mirror of `fg_route::job::RouteStep`. */
-export type RouteStep =
+export type RouteStep = { manual?: (string | { text: string; at: Record<string, unknown> })[] } & (
   | { kind: "accept"; quest: number }
   /** `farm`: kill every normal mob met on the way to it (beyond the farming cap). */
   | { kind: "objective"; quest: number; objective: number; farm?: boolean; spot?: number }
@@ -973,7 +973,7 @@ export type RouteStep =
   | { kind: "abandon"; quest: number }
   /** Kill mobs of the character's level where it stands: a number, or up to a level. */
   | { kind: "grind"; mobs: number }
-  | { kind: "grind_to"; level: number };
+  | { kind: "grind_to"; level: number });
 
 /** A transport link one way: its name and the zone it leads to. */
 export interface LinkRef {

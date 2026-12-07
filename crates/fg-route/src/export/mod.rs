@@ -91,6 +91,18 @@ pub fn build_traced(
     total: f64,
     breakdown: Breakdown,
 ) -> Route {
+    build_annotated(planner, profile, route, trace, total, breakdown, &[])
+}
+
+pub(crate) fn build_annotated(
+    planner: &Planner<'_>,
+    profile: &Profile,
+    route: &[Stop],
+    trace: &[Timed],
+    total: f64,
+    breakdown: Breakdown,
+    manual: &[Vec<String>],
+) -> Route {
     let writer = StepWriter {
         planner,
         route,
@@ -109,13 +121,14 @@ pub fn build_traced(
     // Keep held quests used by the guide, or quests the party still needs to pick up.
     let planned = planner.planned(route);
     let kept = |id: &i64| {
-        model.index.get(id).is_some_and(|i| {
-            if model.initial.accepted.contains(i) {
-                !left.contains(id)
-            } else {
-                planned.flags[*i] & 1 != 0
-            }
-        })
+        planner.retained.contains(id)
+            || model.index.get(id).is_some_and(|i| {
+                if model.initial.accepted.contains(i) {
+                    !left.contains(id)
+                } else {
+                    planned.flags[*i] & 1 != 0
+                }
+            })
     };
     // An objective guide leaves the rest of the log alone: the character goes on with it after.
     if let Some(first) = trace.first().filter(|_| !planner.profile.objective_guide()) {
@@ -136,6 +149,7 @@ pub fn build_traced(
             _ => {
                 let mut step = writer.step(t);
                 step.event = Some(n);
+                step.manual = manual.get(n).cloned().unwrap_or_default();
                 if farmed > 0 {
                     StepWriter::add_farm(&mut step, farmed, farmed_xp);
                     (farmed, farmed_xp) = (0, 0);
@@ -189,6 +203,10 @@ pub fn build_traced(
     }
     // The texts in the language the guide is made in (other languages: `render`).
     for step in &mut steps {
+        for text in &step.manual {
+            step.say
+                .push(Phrase::new("objective.text").arg("text", Arg::Text(text.clone())));
+        }
         step.text = phrase::render_all(&step.say, &planner.model.names);
     }
     route_of(planner, profile, route, (total, breakdown), checkpoints, steps)
@@ -402,6 +420,7 @@ fn merge_inside(steps: &mut Vec<Step>, xps: &mut Vec<i64>) {
                 _ => {}
             }
         }
+        step.manual.extend(next.manual.iter().cloned());
         let quest = Arg::Quest(step.quest.unwrap_or(0), step.quest_name.clone().unwrap_or_default());
         step.say = vec![
             Phrase::new("dungeon.quest")

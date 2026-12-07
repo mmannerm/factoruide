@@ -615,9 +615,10 @@ impl Studio {
         let edition = request_edition(host, &v.request);
         let conn = host.open_db(edition)?;
         let walks = self.walks(host, edition);
-        let editor = job::Editor::open(&conn, &*host.overrides(edition)?, &v.request, Some(&walks))?;
+        let editor = job::Editor::open(&conn, &*host.overrides(edition)?, &v.request, Some(&walks))?
+            .with_retained_ready(&v.outcome)?;
         let names = self.names(host, edition, locale)?;
-        let (steps, rebuilt) = editor.steps(&v.outcome);
+        let (steps, rebuilt) = editor.annotated_steps(&v.outcome)?;
         let request = self.edit_requests.next();
         let opened = EditOpened {
             view: editor.view(&steps, &names, &request).ok_or(CmdError::Superseded)?,

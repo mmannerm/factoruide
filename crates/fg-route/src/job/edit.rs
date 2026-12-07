@@ -14,9 +14,26 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 /// A step of a guide's route by game IDs: what the guide editor moves, removes and adds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum RouteStep {
+macro_rules! route_steps {
+    ($($variants:tt)*) => {
+        #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+        #[serde(into = "StepJson")]
+        pub enum RouteStep {
+            $($variants)*
+            /// Serialized inline with its action so existing editor move/replace operations
+            /// carry the reminder with that specific visit, including repeated destinations.
+            Annotated {
+                manual: Vec<super::manual::ManualNote>,
+                step: Box<RouteStep>,
+            },
+        }
+        #[derive(Serialize, Deserialize)]
+        #[serde(remote = "RouteStep", tag = "kind", rename_all = "snake_case")]
+        enum StepWire { $($variants)* #[serde(skip)] Annotated { manual: Vec<super::manual::ManualNote>, step: Box<RouteStep> } }
+    }
+}
+route_steps! {
+
     Accept {
         quest: i64,
     },
@@ -96,6 +113,41 @@ pub enum RouteStep {
     },
 }
 
+#[derive(Serialize)]
+struct StepJson(serde_json::Value);
+
+impl From<RouteStep> for StepJson {
+    fn from(step: RouteStep) -> Self {
+        struct WireRef<'a>(&'a RouteStep);
+        impl Serialize for WireRef<'_> {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                StepWire::serialize(self.0, s)
+            }
+        }
+        // The wire enum contains only JSON-compatible integers, booleans and strings.
+        let mut value = serde_json::to_value(WireRef(step.action())).expect("JSON route action");
+        if !step.manual().is_empty() {
+            value["manual"] = serde_json::json!(step.manual());
+        }
+        Self(value)
+    }
+}
+
+impl<'de> Deserialize<'de> for RouteStep {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let mut value = serde_json::Value::deserialize(d)?;
+        let manual = value
+            .as_object_mut()
+            .and_then(|v| v.remove("manual"))
+            .map(serde_json::from_value::<Vec<super::manual::ManualNote>>)
+            .transpose()
+            .map_err(serde::de::Error::custom)?
+            .unwrap_or_default();
+        let step = StepWire::deserialize(value).map_err(serde::de::Error::custom)?;
+        Ok(step.with_notes(manual))
+    }
+}
+
 /// A transport link one way: its name and the zone it leads to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LinkRef {
@@ -120,6 +172,29 @@ pub(super) fn route_steps(planner: &Planner<'_>, route: &[Stop]) -> Vec<RouteSte
 }
 
 impl RouteStep {
+    pub(crate) fn action(&self) -> &Self {
+        match self {
+            Self::Annotated { step, .. } => step.action(),
+            _ => self,
+        }
+    }
+    pub(crate) fn manual(&self) -> &[super::manual::ManualNote] {
+        match self {
+            Self::Annotated { manual, .. } => manual,
+            _ => &[],
+        }
+    }
+    pub(crate) fn with_notes(self, manual: Vec<super::manual::ManualNote>) -> Self {
+        if manual.is_empty() {
+            self
+        } else {
+            Self::Annotated {
+                step: Box::new(self.action().clone()),
+                manual,
+            }
+        }
+    }
+
     /// The step of a planner's edit, by game IDs.
     fn of(edit: Edit, planner: &Planner<'_>) -> Self {
         let (model, world) = (planner.model, planner.world);
@@ -211,7 +286,11 @@ impl RouteStep {
                 .position(|x| x.name == l.name && x.to_zone == l.to)
                 .ok_or("unknown crossing")
         };
+        if let Self::Annotated { step, .. } = self {
+            return step.resolve(planner);
+        }
         Ok(match *self {
+            Self::Annotated { .. } => unreachable!("unwrapped above"),
             Self::Accept { quest: id } => stop(quest(id)?, Kind::Accept),
             Self::Objective {
                 quest: id,
@@ -305,6 +384,8 @@ impl RouteStep {
 /// A computed guide being edited: the character, its settings and the world, loaded once.
 pub struct Editor {
     pub(super) prepared: Prepared,
+    pub(super) ready: Vec<i64>,
+    pub(super) retained: Vec<i64>,
 }
 
 /// A guide edited by hand as replayed.
@@ -431,14 +512,76 @@ impl Editor {
         if let Some(walks) = walks {
             prepared.world.terrain.share(Arc::clone(walks));
         }
-        Ok(Self { prepared })
+        Ok(Self {
+            retained: Vec::new(),
+            prepared,
+            ready: request
+                .start
+                .as_ref()
+                .map(|s| s.log.iter().filter(|q| q.complete).map(|q| q.id.0).collect())
+                .unwrap_or_default(),
+        })
     }
 
     /// The editor of a guide computed from what `prepared` holds (a scenario built by hand, in the
     /// tests).
     #[cfg(any(test, feature = "testing"))]
     pub fn from_prepared(prepared: Prepared) -> Self {
-        Self { prepared }
+        let ready = prepared
+            .model
+            .initial
+            .accepted
+            .iter()
+            .copied()
+            .filter(|&i| {
+                (0..prepared.model.quests[i].objectives.len()).all(|k| {
+                    prepared
+                        .model
+                        .initial
+                        .progress
+                        .iter()
+                        .any(|&(q, o, share)| q == i && usize::from(o) == k && share >= 1.0)
+                })
+            })
+            .map(|i| prepared.model.quests[i].id)
+            .collect();
+        Self {
+            retained: Vec::new(),
+            prepared,
+            ready,
+        }
+    }
+
+    /// Keep ready saved-log quests which an explicit deployed guide deliberately retained.
+    /// Unknown quests reserve log slots; known quests keep their real state in replay.
+    /// Neither case grants a turn-in or changes the saved request.
+    pub fn with_retained_ready(mut self, outcome: &PlanOutcome) -> Result<Self> {
+        if outcome.explicit {
+            self.retained = self
+                .ready
+                .iter()
+                .copied()
+                .filter(|id| {
+                    !outcome
+                        .route
+                        .steps
+                        .iter()
+                        .any(|s| matches!(s.kind, StepKind::Abandon | StepKind::TurnIn) && s.quest == Some(*id))
+                })
+                .collect();
+            let unknown = self
+                .retained
+                .iter()
+                .filter(|id| !self.prepared.model.index.contains_key(id))
+                .count();
+            self.prepared.params.quest_log_size = self
+                .prepared
+                .params
+                .quest_log_size
+                .checked_sub(unknown)
+                .ok_or_else(|| anyhow::anyhow!("Retained ready quests exceed quest-log capacity"))?;
+        }
+        Ok(self)
     }
 
     /// The empty guide of a manual guide, as `manual` makes it.
@@ -453,13 +596,41 @@ impl Editor {
         Planner::new(&p.model, &p.world, &p.params, &p.profile)
             .diagnosed(&p.diagnostics)
             .explicit()
+            .retaining(&self.retained)
     }
 
     /// The route of a computed guide as steps to edit, and whether it was rebuilt from the
     /// guide's steps (a guide computed before the editor: its time may differ a little).
     pub fn steps(&self, outcome: &PlanOutcome) -> (Vec<RouteStep>, bool) {
+        let mut plain = outcome.clone();
+        plain.plan = outcome.plan.iter().map(|s| s.action().clone()).collect();
+        let (mut steps, rebuilt) = self.steps_plain(&plain);
+        // Migration inserts actions, but otherwise retains each action's occurrence order.
+        // Editing itself always carries notes inline; it does not use this migration match.
+        let mut used = vec![false; outcome.plan.len()];
+        for step in &mut steps {
+            if let Some((i, old)) = outcome
+                .plan
+                .iter()
+                .enumerate()
+                .find(|(i, s)| !used[*i] && s.action() == step.action())
+            {
+                used[i] = true;
+                *step = step.clone().with_notes(old.manual().to_vec());
+            }
+        }
+        (steps, rebuilt)
+    }
+
+    fn steps_plain(&self, outcome: &PlanOutcome) -> (Vec<RouteStep>, bool) {
         if outcome.explicit {
-            let restored = self.restore_rendered_actions(outcome);
+            let mut restored = self.restore_rendered_actions(outcome);
+            // Deployed annotated exports removed these instructions while retaining the quest.
+            // Honor that choice in the explicit plan too; replay still enforces log capacity.
+            restored.retain(|s| {
+                !matches!(s, RouteStep::Abandon { quest }
+                if self.retained.contains(quest) && !outcome.route.steps.iter().any(|s| s.kind == StepKind::Abandon && s.quest == Some(*quest)))
+            });
             let rebuilt = restored != outcome.plan;
             return (self.enter_dungeons(self.migrate_children(restored)), rebuilt);
         }
@@ -1045,7 +1216,9 @@ impl Editor {
         let (steps, edits): (Vec<RouteStep>, Vec<Edit>) = together.into_iter().unzip();
         let edited = planner.edit(&edits);
         planner.validate_required_trace(&edited.trace)?;
-        Ok(self.outcome(steps, &edited, notes))
+        let mut outcome = self.outcome(steps.clone(), &edited, notes);
+        self.place_manual_notes(&steps, &edited, &mut outcome.route)?;
+        Ok(outcome)
     }
 
     /// The empty starting draft of a manual guide; requirements apply when edits are saved.
@@ -1056,13 +1229,23 @@ impl Editor {
     fn outcome(&self, steps: Vec<RouteStep>, edited: &Edited, notes: Vec<String>) -> PlanOutcome {
         let planner = self.planner();
         let total = edited.breakdown.total;
-        let route = export::build_traced(
+        let mut event_notes = vec![Vec::new(); edited.trace.len()];
+        for (step, report) in steps.iter().zip(&edited.steps) {
+            if let Some(n) = report.event {
+                event_notes[n].extend(step.manual().iter().filter_map(|note| match note {
+                    super::manual::ManualNote::Text(text) => Some(text.clone()),
+                    _ => None,
+                }));
+            }
+        }
+        let route = export::build_annotated(
             &planner,
             &self.prepared.profile,
             &edited.route,
             &edited.trace,
             total,
             edited.breakdown,
+            &event_notes,
         );
         let mut outcome = PlanOutcome {
             route,
