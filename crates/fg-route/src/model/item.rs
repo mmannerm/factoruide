@@ -65,11 +65,10 @@ impl QuestBuilder<'_> {
             amount.unwrap_or_else(|| count_for(&quest.requirements, &name).unwrap_or(self.params.default_item_count));
         let places = self.item_places(quest, target, count);
         let text = if target == UNSTABLE_MOTE {
-            let tool = quest
-                .row
-                .source_item
-                .map(|id| self.sources.entities.name(EntityKind::Item, id))
-                .unwrap_or_else(|| "your Elemental Attractor or Arcane Censer".into());
+            let tool = quest.row.source_item.map_or_else(
+                || "your Elemental Attractor or Arcane Censer".into(),
+                |id| self.sources.entities.name(EntityKind::Item, id),
+            );
             format!(
                 "Keep {tool} active while killing the listed enemies; renew the buff as needed and loot {name} x{count}. Using the item alone gives no motes."
             )
