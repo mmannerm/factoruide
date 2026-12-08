@@ -115,10 +115,11 @@ start_item = 263930
 id = 95935 # Alliance
 start_item = 271612
 
+# The archive supplies the Horde starter relation and availability. This marker still
+# prevents farming another head as an objective after looting it to accept the quest.
 # https://www.wowhead.com/forever/item=271613/head-of-scaldaron
 [[quest]]
 id = 95936 # Horde
-available = true
 start_item = 271613
 
 # Quest-local events: the shared coffer item also belongs to the Alliance's
@@ -144,73 +145,9 @@ events = [{ objective = 1, text = "Defeat 12 summoned Mana Surges, then return t
 id = 9259
 reputation_below = { faction = 21, value = 0 }
 
-# Timbermaw standing requirements from upstream PR #202, until the bundled database includes them.
-# https://github.com/brouznouf/factoruide/pull/202
-# The existing reputation planner grinds to Neutral before pickup. Report to Rageroar,
-# Later, Satyr and Running Firewater are restricted as a whole although only their turn-in is blocked.
-[[quest]]
-id = 86752 # Report to Rageroar
-required_reputation = { faction = 576, min = 0 }
-
-[[quest]]
-id = 86777 # Master Feardred
-required_reputation = { faction = 576, min = 0 }
-
-[[quest]]
-id = 86791 # Missing Blackmaw Scouts
-required_reputation = { faction = 576, min = 0 }
-
-[[quest]]
-id = 86792 # Thinning Their Forces
-required_reputation = { faction = 576, min = 0 }
-
-[[quest]]
-id = 86796 # Later, Satyr
-required_reputation = { faction = 576, min = 0 }
-
-[[quest]]
-id = 86797 # Return to Rageroar
-required_reputation = { faction = 576, min = 0 }
-
-[[quest]]
-id = 86798 # Timbermaw Reinforcements
-required_reputation = { faction = 576, min = 0 }
-
-[[quest]]
-id = 86799 # Encroaching Corruption
-required_reputation = { faction = 576, min = 0 }
-
-[[quest]]
-id = 86804 # An Unlikely Source
-required_reputation = { faction = 576, min = 0 }
-
-[[quest]]
-id = 86812 # Transmuted Tincture
-required_reputation = { faction = 576, min = 0 }
-
-[[quest]]
-id = 86813 # Potential Panacea
-required_reputation = { faction = 576, min = 0 }
-
-[[quest]]
-id = 86814 # Blackmaw Counter-Offensive
-required_reputation = { faction = 576, min = 0 }
-
-[[quest]]
-id = 86927 # Running Firewater
-required_reputation = { faction = 576, min = 0 }
-
-[[quest]]
-id = 87346 # Chieftain Bloodmaw
-required_reputation = { faction = 576, min = 0 }
-
-[[quest]]
-id = 92065 # Blackmaw Reclamation
-required_reputation = { faction = 576, min = 0 }
-
-# Strange Pylons: the source has only the eastern trigger in slot 1. The live log
-# has western, eastern, temple in that order; otherwise a completed western pylon
-# incorrectly completes the eastern one and the guide skips both remaining visits.
+# Strange Pylons: the archive has three objectives, but its first two use generic
+# object-use credits. Keep visit triggers and the live log's western, eastern, temple
+# order so recorded progress matches the correct pylon and the guide asks for visits.
 # Live profile 2026-12-04 and https://www.wowhead.com/forever/quest=92914/strange-pylons
 [[quest]]
 id = 92914
@@ -226,11 +163,12 @@ objectives = [
 # https://www.wowhead.com/forever/quest=93568/partially-digested-collar#comments
 [[quest]]
 id = 93568
+start_item = 259461 # Native starter: keep its inventory credit instead of farming a second collar.
 allow_log_only = true
 turn_in_after = [93394]
 
 # Forlorn Necklace also returns to a temple NPC (Mithera). Its bundled relation
-# has no prerequisite links; enforce temple access without inventing its pickup.
+# now follows #93606, but that does not establish access to the temple NPC.
 # https://wowfwiki.com/wiki/Forlorn_Necklace_(quest)
 [[quest]]
 id = 93609

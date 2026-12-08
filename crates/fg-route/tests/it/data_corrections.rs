@@ -1175,9 +1175,82 @@ fn pylon_unlock_keeps_logged_collar_through_planning_and_editor_save() {
 }
 
 #[test]
-fn pylon_collar_missing_pickup_is_not_invented_for_a_fresh_character() {
+fn pylon_collar_native_pickup_comes_from_prowler() {
+    use fg_route::export::StepKind;
     let conn = database_of("forever");
     let ov = overrides(Edition::Forever);
+    let mut req = request(&json!([]));
+    req.race = "skyborne_horde".into();
+    req.class = "shaman".into();
+    req.from_level = 47;
+    req.to_level = 47;
+    req.objectives = vec![fg_route::model::GuideObjective::Quest(93568)];
+    req.start = Some(
+        serde_json::from_value(json!({
+            "level":47, "position":{"map":2652,"x":47.46,"y":65.63},
+            "completed":[92914,96010,96018,93016,93394]
+        }))
+        .unwrap(),
+    );
+    let prepared = job::prepare(&conn, &ov, &req, &|_| {}).unwrap();
+    let q = &prepared.model.quests[prepared.model.index[&93568]];
+    assert!(!q.log_only);
+    assert!(
+        q.starts
+            .iter()
+            .any(|l| l.kind == fg_route::model::EntityKind::Item && l.id == 259461)
+    );
+    assert_eq!(q.start_mob.as_ref().map(|m| m.0), Some(255207));
+    assert!(q.start_kills > 0.0);
+    assert!(q.objectives.is_empty(), "the starting collar must not be farmed twice");
+    assert_eq!(q.turn_in_after, [93394]);
+    let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+    let pickups: Vec<_> = out
+        .route
+        .steps
+        .iter()
+        .filter(|s| s.quest == Some(93568) && s.kind == StepKind::Accept)
+        .collect();
+    assert_eq!(pickups.len(), 1);
+    assert_eq!(pickups[0].target.as_ref().unwrap().id, 259461);
+    assert!(pickups[0].mob_ids.contains(&255207));
+    assert!(out.route.steps.iter().any(|s| s.quest == Some(93568)
+        && s.kind == StepKind::TurnIn
+        && s.target.as_ref().is_some_and(|t| t.id == 255385)));
+    // A rendered turn-in alone does not authorize recovery without saved-log evidence.
+    let editor = Editor::from_prepared(prepared);
+    let mut removed = editor.save(&out.plan, vec![]).unwrap();
+    removed
+        .plan
+        .retain(|s| !matches!(s, RouteStep::TurnIn { quest: 93568 }));
+    assert!(
+        !editor
+            .steps(&removed)
+            .0
+            .iter()
+            .any(|s| matches!(s, RouteStep::TurnIn { quest: 93568 }))
+    );
+}
+
+fn database_without_collar_pickup() -> (rusqlite::Connection, Overrides) {
+    // Preserve the missing-source regression after the bundled data gains a real pickup.
+    let mut source = database_of("forever");
+    let data = source.serialize(rusqlite::MAIN_DB).unwrap();
+    let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+    conn.deserialize_read_exact(rusqlite::MAIN_DB, &*data, data.len(), false)
+        .unwrap();
+    conn.execute("DELETE FROM m_quest_relation WHERE quest_id=93568 AND role='start'", [])
+        .unwrap();
+    let mut ov = overrides(Edition::Forever);
+    for q in ov.quest_overrides.iter_mut().filter(|q| q.id == 93568) {
+        q.start_item = None;
+    }
+    (conn, ov)
+}
+
+#[test]
+fn pylon_collar_missing_pickup_is_not_invented_for_a_fresh_character() {
+    let (conn, ov) = database_without_collar_pickup();
     let mut req = request(&json!([93568]));
     req.race = "skyborne_horde".into();
     req.class = "shaman".into();
@@ -1210,8 +1283,7 @@ fn pylon_temple_quest_access_is_covered_by_pickup_or_turnin_dependencies() {
 
 #[test]
 fn pylon_collar_log_evidence_cannot_authorize_reaccepting_after_abandon() {
-    let conn = database_of("forever");
-    let ov = overrides(Edition::Forever);
+    let (conn, ov) = database_without_collar_pickup();
     let mut req = request(&json!([]));
     req.race = "skyborne_horde".into();
     req.class = "shaman".into();
