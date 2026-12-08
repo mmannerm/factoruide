@@ -1,9 +1,16 @@
 # Data corrections
 
 The fork uses upstream's bundled databases without editing their archives. The current Forever
-import records identify QuestieDB `01902c6c35`, Questie `921d4c3be0`, AllTheThings `c5eb80032e`,
-EG Link `62b0bbc678`, and client cache builds `70790` and `71139` in the [upstream snapshot](https://github.com/brouznouf/factoruide/blob/be71104feed0303efbe7de9efcf6354977b595e4/data/forever.sqlite.zst).
+import records identify QuestieDB `3544060832`, Questie `d83a1f35a5`, AllTheThings `7ded56fa14`,
+EG Link `2a8e1ca08a`, and client cache builds `70790` and `71309` in the [upstream snapshot](https://github.com/brouznouf/factoruide/blob/7e4344b6c21c2aaf7d334ddae897ec98cc895a5e/data/forever.sqlite.zst).
 The archive's `import_run` table and [NOTICE](../NOTICE.md) record the complete source provenance.
+
+The refreshed archive includes all 15 [Timbermaw Neutral requirements](https://github.com/brouznouf/factoruide/commit/b08ed56f7892845fb7ddeaec146db75bd88b5b3c),
+so their temporary runtime entries are removed. Ekkal's own quests remain unrestricted.
+The existing planner checks minimum standing at pickup, including the conservative requirements
+for Report to Rageroar, Later, Satyr and Running Firewater, whose turn-in NPC is blocked.
+It also supplies the dwarf Call of Fire's Loch Modan material sources and removes the obsolete
+Betrayed #3504 pickup; our separate Skyborne ritual and torch correction remains necessary.
 
 Source-data corrections live in `overrides/database/`; upstream's database builder reapplies them
 at each build. The builder is not included in this checkout. The runtime handling below remains
@@ -11,7 +18,6 @@ necessary for behavior or facts the bundled data does not yet supply:
 
 | Correction | Source and behavior |
 | --- | --- |
-| Timbermaw quests (Forever) | [Upstream PR #202](https://github.com/brouznouf/factoruide/pull/202) reports that Gorn One Eye, Gatekeeper Rageroar, Korsa, Furze and Elder Bramblesnap require Neutral. Its 15 source corrections are also applied through `overrides/forever/quests.toml` until the bundled database includes them. Automatic planning requires Neutral before pickup, grinding first when a reachable camp is available; Ekkal's own quests remain unrestricted. Report to Rageroar, Later, Satyr and Running Firewater receive a conservative pickup requirement because only their turn-in NPC is blocked and the planner checks reputation at acceptance. Regenerate saved guides to apply this correction. |
 | Expert Cooking (all editions) | The [Expert Cookbook](https://www.wowhead.com/forever/item=16072/expert-cookbook) (#16072) requires Cooking 125 and raises the cap to 225. The bundled archives have Wulan (#12033, Horde, Desolace) and Shandrina (#3955, Alliance, Ashenvale), but omit the book and its vendor relations. `profession::EXPERT_BOOKS` supplies the item and faction-vendor facts; locations use the existing NPC data. Ordinary Cooking trainers teach only through cap 150. |
 | Expert Fishing and First Aid (all editions) | [Fishing book #16083](https://db.icy-veins.com/wow-forever/items/16083) is sold by Old Man Heming (#2626, both factions, Booty Bay); [First Aid book #16084](https://db.icy-veins.com/wow-forever/items/16084) by Balai Lok'Wein (#13476, Horde, Dustwallow) and Deneb Walker (#2805, Alliance, Arathi). Both require skill 125 and raise the cap to 225. Fishing requires character level 20 in Forever/Classic; [TBC's book](https://www.wowhead.com/tbc/item=16083) has no level requirement. First Aid has none. `profession::EXPERT_BOOKS` supplies these missing item/vendor facts; the archives supply NPC locations. Ordinary secondary trainers stop at cap 150. |
 | Primary profession trainer ranks | Forever/Classic crafting titles name the trainer's rank: [Journeyman, Expert, Artisan, Master Blacksmith](https://www.wow-professions.com/forever/blacksmithing-trainers) teach caps 75, 150, 225, 300 respectively. Plain ordinary crafting titles are modeled through cap 75; [TBC ordinary trainers](https://www.wowhead.com/tbc/npc=3355/saru-steelfury) through 300. Apprentice crafting titles teach cap 75; TBC Master titles are outside the planner's range. Ordinary [Skinning](https://www.wow-professions.com/forever/skinning-trainers), Mining and Herbalism trainers teach through 300, Junior trainers through 75. [Linzy Blackbolt](https://www.wow-professions.com/forever/alchemy-trainers) (#246795) and Alard Schmied (#28694) retain verified Forever cap-225 exceptions despite their plain titles. Specialty titles do not establish rank training. |
@@ -31,8 +37,10 @@ Riverglades corrections live in `overrides/forever/quests.toml` and
   starts from item #263930 and requires level 38. The Alliance and Horde
   [heads of Scaldaron](https://www.wowhead.com/forever/item=271612/head-of-scaldaron)
   ([Horde item](https://www.wowhead.com/forever/item=271613/head-of-scaldaron)) start
-  #95935 and #95936. Existing creature drops, faction restrictions and combat estimates apply;
-  the pickup supplies the head needed for turn-in. Their drop chances remain unverified.
+  #95935 and #95936. The Horde starter and availability now exist in the archive, so its
+  availability override is removed. Its runtime starter entry remains necessary to avoid
+  farming the head again as a separate objective. Existing creature drops, faction restrictions
+  and combat estimates apply; their drop chances remain unverified.
 - [Saving Marshal Ryan](https://www.wowhead.com/forever/quest=94887/saving-marshal-ryan)
   is a conversation with NPC #257250, as recorded by
   [EG Link build 70959](https://github.com/JIVESCORP/eg-link-output-wowf/blob/c389a874888debc41eec9b0219af65ccceebac6d/data/wowf/1.60.1.70959/quests.enUS.json).
@@ -104,15 +112,20 @@ The live player report (2026-12-05) and [collar quest comments](https://www.wowh
 agree that Liranne and the temple NPCs remain inaccessible until the pylon chain ends with
 Meeting the Magister #93394. The collar #93568 may already be accepted and ready beforehand;
 `turn_in_after` represents the separate NPC access requirement. The other temple quest lines
-already have pickup dependencies on #93394 in the bundled data; those existing chains remain unchanged. Forlorn Necklace #93609 also ends at a temple NPC
-but lacks bundled prerequisite links, so its turn-in requires #93394 too. Its unsupported
-pickup is not invented. Mordent and Meeting the Magister itself are not gated by
+already have pickup dependencies on #93394 in the bundled data; those existing chains remain unchanged.
+Forlorn Necklace #93609 also ends at a temple NPC. Its archive now supplies an item starter and
+prerequisite #93606, but no item sources; its explicit temple turn-in requirement remains.
+Mordent and Meeting the Magister itself are not gated by
 that completion, avoiding a circular unlock.
 
 [Powering the Pylons #96018](https://warcraft.wiki.gg/wiki/Powering_the_Pylons) needs the Mana
 Sieve before repairing either pylon. Objective ordering retains the original quest-log slots.
-The bundled data has no supported collar pickup: a logged quest can be completed, but a fresh
-character cannot be routed to an invented giver or assumed drop. No drop-rate estimate is added.
+The refreshed archive supplies the collar's item starter #259461 from Prowler #255207, so a
+fresh character can now acquire it through that source. The runtime starter marker prevents
+farming another collar after pickup; its drop rate remains unknown.
+The logged-only fallback still handles databases without a reachable pickup, and older guides
+retain a rendered collar turn-in when their saved character already holds the quest.
+Neither path bypasses the temple access requirement.
 
 ### Unstable Magic motes
 

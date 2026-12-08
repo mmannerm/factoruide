@@ -54,6 +54,7 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 
 ### WoW data
 
+- WoW Forever: the quest data of the game's latest patch, with more quests available (Saving the Best for Last, Somber News, Hail the Dragonslayer...), class quests open to the right races, and more names in Spanish.
 - WoW Forever: more Riverglades quests can be planned, with corrected item starters, faction introductions, interactions and gathering locations.
 
 ## 0.22.0 (2026-11-28)

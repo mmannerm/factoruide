@@ -86,26 +86,25 @@ fn item_started_quests_are_selectable_and_acquire_each_starter_once() {
 }
 
 #[test]
-fn verified_availability_keeps_factions_and_unrelated_removed_quests_out() {
+fn native_availability_keeps_factions_and_unrelated_removed_quests_out() {
     let conn = database_of("forever");
     let mut overrides = Overrides::load_edition(&repo().join("overrides"), Edition::Forever).unwrap();
     // A correction to another field must not revive a removed quest.
     overrides
         .quest_overrides
         .push(serde_json::from_value(json!({"id": 96027, "pre_all": []})).unwrap());
-    let start = StartState {
-        race: 2,
-        class: "WARRIOR".into(),
-        ..StartState::default()
-    };
-    let with_starters = job::objective_counts(&conn, &overrides, &start).unwrap();
-    let mut without_availability = overrides.clone();
-    for q in &mut without_availability.quest_overrides {
-        q.available = None;
-    }
-    let without_starters = job::objective_counts(&conn, &without_availability, &start).unwrap();
-    // Farholde is available in the archive; only the Horde Scaldaron starter needs revival.
-    assert_eq!(with_starters.zones[&16591], without_starters.zones[&16591] + 1);
+    let status: String = conn
+        .query_row("SELECT status FROM m_quest WHERE id = 95936", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(status, "available", "the Horde Scaldaron quest no longer needs revival");
+    let starter: i64 = conn
+        .query_row(
+            "SELECT entity_id FROM m_quest_relation WHERE quest_id = 95936 AND role = 'start' AND entity_type = 'item'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(starter, 271613, "the archive now supplies the Horde's starting head");
     for (race, denied) in [("human", [93971, 95936]), ("orc", [95935, 96027])] {
         for quest in denied {
             assert!(

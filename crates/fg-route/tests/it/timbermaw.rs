@@ -1,9 +1,6 @@
-//! Timbermaw's Neutral pickup gate and Ekkal's unrestricted quests.
+//! Timbermaw's Neutral pickup gate now comes from the bundled Forever database.
 
-use std::fmt::Write as _;
-
-use crate::common::repo;
-use fg_route::fixture::Fixture;
+use crate::common::{database_of, repo};
 use fg_route::job::{self, Overrides, PlanRequest, Standing, StartState};
 use fg_route::plan::{Event, Kind, Planner, Stop};
 use fg_route::xp::Edition;
@@ -14,91 +11,72 @@ const GATED: [i64; 15] = [
 const EKKAL: [i64; 4] = [86746, 86747, 96246, 97327];
 
 #[test]
-fn timbermaw_quests_grind_before_pickup_only_below_neutral() {
-    // Keep the real correction IDs, with simple objectives and no unrelated chain prerequisites.
-    // The fixture deliberately supplies no reputation requirement: it must come from the fork.
-    let mut fixture = String::from(
-        r#"
-[[npc]]
-id = 90110
-name = "Corrupted Furbolg"
-level = 4
-at = [{ zone = 12, x = 47.0, y = 36.0 }, { zone = 12, x = 47.3, y = 36.2 }]
-reputation = [{ faction = 576, value = 10 }]
-"#,
-    );
+fn bundled_timbermaw_quests_require_neutral_but_ekkals_do_not() {
+    let conn = database_of("forever");
     for id in GATED.into_iter().chain(EKKAL) {
-        write!(
-            fixture,
-            r#"
-[[quest]]
-id = {id}
-name = "Quest {id}"
-level = 4
-giver = 197
-objectives = [{{ creature = 6, amount = 2 }}]
-"#
-        )
-        .unwrap();
+        let requirement: (Option<i64>, Option<i64>) = conn
+            .query_row(
+                "SELECT required_min_rep_faction, required_min_rep_value FROM m_quest WHERE id = ?1",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        let expected = if GATED.contains(&id) {
+            (Some(576), Some(0))
+        } else {
+            (None, None)
+        };
+        assert_eq!(requirement, expected, "quest {id}");
     }
-    for edition in Edition::ALL {
-        let conn = Fixture::new(edition).file("classic_northshire").toml(&fixture).open();
-        let overrides = Overrides::load_edition(&repo().join("overrides"), edition).unwrap();
-        for standing in [-3500, -1, 0] {
-            let request = PlanRequest {
-                start: Some(StartState {
-                    name: "Tester".into(),
-                    race: 1,
-                    class: "WARRIOR".into(),
-                    level: 4,
-                    reputation: vec![Standing {
-                        id: 576,
-                        value: standing,
-                    }],
-                    ..StartState::default()
-                }),
-                ..serde_json::from_value(serde_json::json!({
-                    "race": "human", "class": "warrior", "from_level": 4, "to_level": 6,
-                    "required_class_quests": []
-                }))
-                .unwrap()
-            };
-            let p = job::prepare(&conn, &overrides, &request, &|_| {}).unwrap();
-            let planner = Planner::new(&p.model, &p.world, &p.params, &p.profile);
-            for id in GATED.into_iter().chain(EKKAL) {
-                let i = p.model.index[&id];
-                let gated = edition == Edition::Forever && GATED.contains(&id);
-                assert_eq!(
-                    p.model.quests[i].required_reputation,
-                    gated.then_some((576, 0.0)),
-                    "{edition:?}, quest {id}"
-                );
-                let accept = Stop::quest(i as u32, Kind::Accept);
-                let mut trace = Vec::new();
-                assert!(planner.simulate(&[accept], Some(&mut trace)).is_some());
-                let pickup = trace
-                    .iter()
-                    .position(|t| matches!(t.event, Event::Stop { stop, .. } if stop == accept))
-                    .unwrap();
-                let grinds: Vec<_> = trace
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(at, t)| match t.event {
-                        Event::GrindReputation {
-                            faction: 576, points, ..
-                        } => Some((at, points)),
-                        _ => None,
-                    })
-                    .collect();
-                assert_eq!(
-                    grinds.len(),
-                    usize::from(gated && standing < 0),
-                    "{edition:?}, quest {id}, standing {standing}"
-                );
-                for (at, points) in grinds {
-                    assert!(at < pickup && points >= 0.0, "Neutral is reached before pickup");
-                }
-            }
+}
+
+#[test]
+fn timbermaw_quest_grinds_before_pickup_only_below_neutral() {
+    let conn = database_of("forever");
+    let overrides = Overrides::load_edition(&repo().join("overrides"), Edition::Forever).unwrap();
+    for standing in [-3500, -1, 0] {
+        let request = PlanRequest {
+            start: Some(StartState {
+                name: "Tester".into(),
+                race: 2,
+                class: "WARRIOR".into(),
+                level: 55,
+                reputation: vec![Standing {
+                    id: 576,
+                    value: standing,
+                }],
+                ..StartState::default()
+            }),
+            ..serde_json::from_value(serde_json::json!({
+                "race": "orc", "class": "warrior", "from_level": 55, "to_level": 56,
+                "required_class_quests": [], "required_quests": [86799]
+            }))
+            .unwrap()
+        };
+        let p = job::prepare(&conn, &overrides, &request, &|_| {}).unwrap();
+        let i = p.model.index[&86799]; // Encroaching Corruption, offered by Furze.
+        assert_eq!(p.model.quests[i].required_reputation, Some((576, 0.0)));
+        let planner = Planner::new(&p.model, &p.world, &p.params, &p.profile);
+        let accept = Stop::quest(i as u32, Kind::Accept);
+        let mut trace = Vec::new();
+        assert!(planner.simulate(&[accept], Some(&mut trace)).is_some());
+        let pickup = trace
+            .iter()
+            .position(|t| matches!(t.event, Event::Stop { stop, .. } if stop == accept))
+            .unwrap();
+        let grinds: Vec<_> = trace
+            .iter()
+            .enumerate()
+            .filter_map(|(at, t)| match t.event {
+                Event::GrindReputation {
+                    faction: 576, points, ..
+                } => Some((at, points)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(grinds.len(), usize::from(standing < 0), "standing {standing}");
+        for (at, points) in grinds {
+            assert!(at < pickup && points >= 0.0, "Neutral is reached before pickup");
         }
     }
 }

@@ -631,21 +631,29 @@ impl Editor {
         (self.expand(&self.enter_dungeons(self.migrate_children(steps))), rebuilt)
     }
 
-    /// Recover deployed rendered-only profession visits and turn-ins whose pickup is
-    /// established only by the saved log. A new save with an action removed has no rendered
-    /// event, so it is not resurrected. The normal replay validates NPC access and progress.
+    /// Recover deployed rendered-only profession visits and turn-ins whose pickup was
+    /// established only by the saved log, even after data adds a normal pickup. A new save
+    /// with an action removed has no rendered event, so it is not resurrected. The normal
+    /// replay validates NPC access and progress.
     fn restore_rendered_actions(&self, outcome: &PlanOutcome) -> Vec<RouteStep> {
         let mut steps = outcome.plan.clone();
         let has_professions = steps.iter().any(|s| matches!(s, RouteStep::Profession { .. }));
         let recover = |step: &RouteStep| match step {
             RouteStep::Profession { .. } => !has_professions,
             RouteStep::TurnIn { quest } => {
-                self.prepared
-                    .model
-                    .index
-                    .get(quest)
-                    .is_some_and(|&i| self.prepared.model.quests[i].log_only)
-                    && !outcome.plan.contains(step)
+                self.prepared.model.index.get(quest).is_some_and(|&i| {
+                    self.prepared.model.quests[i].log_only
+                        || (self.prepared.model.initial.accepted.contains(&i)
+                            && self
+                                .prepared
+                                .profile
+                                .quest_overrides
+                                .iter()
+                                .rev()
+                                .filter(|q| q.id == *quest)
+                                .find_map(|q| q.allow_log_only)
+                                .unwrap_or(false))
+                }) && !outcome.plan.contains(step)
             }
             _ => false,
         };
