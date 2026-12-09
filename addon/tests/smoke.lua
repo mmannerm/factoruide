@@ -580,7 +580,8 @@ do
     fire("UNIT_NAME_UPDATE", "player")
     assert(logins == 0 and FG:CharacterKey() == nil, "a surname without known rules still cannot initialize")
     C_GameRules = { IsGameRuleActive = function() error("rules not loaded") end }
-    fire("PLAYER_ENTERING_WORLD", true, false)
+    -- A later loading screen must not erase the original login event's flags.
+    fire("PLAYER_ENTERING_WORLD", false, false)
     assert(logins == 0, "a failed rules read is not a Normal ruleset")
     C_GameRules = rules
     fire("UNIT_NAME_UPDATE", "party1")
@@ -599,7 +600,7 @@ do
     )
     assert(
         worlds == 1 and worldFlags[1] == true and worldFlags[2] == false,
-        "pending world entry and its flags replay once"
+        "the first pending world entry keeps its login flags and replays once"
     )
     UnitFullName, C_GameRules = nil, nil
     fire("PLAYER_ENTERING_WORLD", false, false)

@@ -166,7 +166,7 @@ fn spot(writer: &StepWriter<'_>, steps: &[Step], floor: usize, at: usize, level:
 }
 
 /// Whether step `k` is taken by an escort under way: its accept or a step after it, before its
-/// last objective (no grinding there: the escort walks on).
+/// last outdoor objective (dungeon escorts wait for their run).
 fn in_escort(steps: &[Step], k: usize) -> bool {
     // Shared objective credit and travel instructions can add any number of rendered steps.
     // Only the latest escort can still be under way: taking another would leave it behind.
@@ -177,7 +177,7 @@ fn in_escort(steps: &[Step], k: usize) -> bool {
         .is_some_and(|accept| {
             steps[k + 1..]
                 .iter()
-                .any(|s| s.kind == StepKind::Objective && s.quest == accept.quest)
+                .any(|s| s.kind == StepKind::Objective && s.quest == accept.quest && !s.inside)
         })
 }
 
@@ -318,6 +318,96 @@ mod tests {
             guide.steps.iter().any(|s| s.kind == export::StepKind::Grind),
             "the grind is retained"
         );
+    }
+
+    /// An escort done during a dungeon run does not prevent outdoor grinding before the run.
+    #[test]
+    fn a_dungeon_escort_keeps_outdoor_grind_spots_available() {
+        let p = Scenario::new()
+            .levels(10, 12)
+            .mobs(1, 70.0, 50.0, 10, 20)
+            .dungeon("Cave", 1, 90.0, 50.0)
+            .quest(
+                Q::new(1, "Dungeon escort")
+                    .level(10)
+                    .giver(1, 10.0, 50.0)
+                    .escort()
+                    .objective(
+                        Obj::visit(
+                            "Escort the prisoner",
+                            At {
+                                zone: 1,
+                                x: 90.0,
+                                y: 50.0,
+                            },
+                        )
+                        .inside(0),
+                    ),
+            )
+            .quest(Q::new(2, "Outdoor camp").level(10).giver(1, 70.0, 50.0))
+            .quest(Q::new(3, "Town").level(10).giver(1, 10.0, 50.0))
+            .build();
+        let planner = Planner::new(&p.model, &p.world, &p.params, &p.profile).explicit();
+        let edit = |stop| Edit::Stop {
+            stop,
+            farm: false,
+            spot: None,
+        };
+        let quest = |id, kind| edit(Stop::quest(p.model.index[&id] as u32, kind));
+        let edits = [
+            quest(1, Kind::Accept),
+            quest(2, Kind::Accept),
+            quest(3, Kind::Accept),
+            Edit::GrindTo { level: 11 },
+            edit(Stop {
+                kind: Kind::Dungeon,
+                index: 0,
+            }),
+            quest(1, Kind::Objective(0)),
+            quest(1, Kind::TurnIn),
+        ];
+        let mut edited = planner.edit(&edits);
+        assert_eq!(edited.errors(), 0, "{:?}", edited.steps);
+        let n = edited.steps[3].event.unwrap();
+        let town = &p.model.quests[p.model.index[&3]].starts[0];
+        let Event::Grind { near, zone, .. } = &mut edited.trace[n].event else {
+            panic!("planned grind")
+        };
+        *near = town.pos;
+        *zone = town.zone;
+        let guide = export::build_traced(
+            &planner,
+            &p.profile,
+            &edited.route,
+            &edited.trace,
+            edited.breakdown.total,
+            edited.breakdown,
+        );
+        let camp = guide
+            .steps
+            .iter()
+            .position(|s| s.quest == Some(2) && s.kind == export::StepKind::Accept)
+            .unwrap();
+        let grind = guide
+            .steps
+            .iter()
+            .position(|s| s.kind == export::StepKind::Grind)
+            .unwrap();
+        let objective = guide
+            .steps
+            .iter()
+            .position(|s| s.quest == Some(1) && s.kind == export::StepKind::Objective)
+            .unwrap();
+        assert!(
+            guide.steps[objective].inside,
+            "the escort is done inside the dungeon run"
+        );
+        assert_eq!(
+            guide.steps[grind].world, guide.steps[camp].world,
+            "the town grind moves to outdoor mobs"
+        );
+        assert_eq!(grind, camp + 1, "grinding stays with the earlier outdoor camp");
+        assert!(grind < objective, "the character grinds before the dungeon");
     }
 
     #[test]

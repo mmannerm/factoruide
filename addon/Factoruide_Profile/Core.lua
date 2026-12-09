@@ -126,7 +126,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
             return
         end
     elseif waitingForIdentity then
-        if event == "PLAYER_ENTERING_WORLD" then pendingWorld = { ... } end
+        if event == "PLAYER_ENTERING_WORLD" and not pendingWorld then pendingWorld = { ... } end
         -- A first name alone cannot own saved progress. No character handler runs until the
         -- same login can be dispatched once under a complete identity.
         if event == "PLAYER_ENTERING_WORLD" or event == "UNIT_NAME_UPDATE" and (...) == "player" then
