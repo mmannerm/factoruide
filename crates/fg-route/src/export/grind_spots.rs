@@ -160,8 +160,25 @@ fn spot(writer: &StepWriter<'_>, steps: &[Step], floor: usize, at: usize, level:
             steps[k].kind,
             StepKind::Fly | StepKind::Link | StepKind::Hearth | StepKind::Teleport
         ) && !steps.get(k + 1).is_some_and(|s| s.inside)
+            && !in_escort(steps, k)
             && grindable(writer, &steps[k], level)
     })
+}
+
+/// Whether step `k` is taken by an escort under way: its accept or a step after it, before its
+/// last objective (no grinding there: the escort walks on).
+fn in_escort(steps: &[Step], k: usize) -> bool {
+    // Shared objective credit and travel instructions can add any number of rendered steps.
+    // Only the latest escort can still be under way: taking another would leave it behind.
+    steps[..=k]
+        .iter()
+        .rev()
+        .find(|s| s.kind == StepKind::Accept && s.escort)
+        .is_some_and(|accept| {
+            steps[k + 1..]
+                .iter()
+                .any(|s| s.kind == StepKind::Objective && s.quest == accept.quest)
+        })
 }
 
 /// Whether mobs a character of `level` grinds live around a step.
@@ -188,9 +205,120 @@ fn grindable(writer: &StepWriter<'_>, step: &Step, level: i64) -> bool {
 mod tests {
     use crate::{
         export,
-        model::testing::{Q, Scenario},
+        model::testing::{At, Obj, Q, Scenario},
         plan::{Edit, Event, Kind, Planner, Stop},
     };
+
+    /// Shared kill credit adds visible steps without ending the escort. A grind after it
+    /// must not move back into that longer sequence of instructions.
+    #[test]
+    fn a_grind_does_not_interrupt_an_escort_with_shared_credit() {
+        let camp = At {
+            zone: 1,
+            x: 70.0,
+            y: 50.0,
+        };
+        let town = At {
+            zone: 1,
+            x: 10.0,
+            y: 50.0,
+        };
+        let mut escort = Q::new(1, "Escort")
+            .level(10)
+            .giver(1, 10.0, 50.0)
+            .escort()
+            .objective(Obj::kill("Wolf", 10, 1, camp));
+        for k in 1..7 {
+            escort = escort.objective(Obj::visit("Follow the escort", camp).after(&[k - 1]));
+        }
+        escort = escort.objective(Obj::visit("Arrive in town", town).after(&[6]));
+        let mut p = Scenario::new()
+            .levels(10, 12)
+            .mobs(1, 70.0, 50.0, 10, 20)
+            .quest(escort)
+            .quest(
+                Q::new(2, "Wolf bounty")
+                    .level(10)
+                    .giver(1, 10.0, 50.0)
+                    .objective(Obj::kill("Wolf", 10, 1, camp)),
+            )
+            .quest(Q::new(3, "Earlier camp").level(10).giver(1, 70.0, 50.0))
+            .build();
+        for id in [1, 2] {
+            let objective = &mut p.model.quests[p.model.index[&id]].objectives[0];
+            objective.mobs = vec![(100, "Wolf".into())];
+            objective.credit = vec![(100, 1.0)];
+        }
+        let planner = Planner::new(&p.model, &p.world, &p.params, &p.profile).explicit();
+        let stop = |id, kind| Edit::Stop {
+            stop: Stop::quest(p.model.index[&id] as u32, kind),
+            farm: false,
+            spot: None,
+        };
+        let mut edits = vec![stop(3, Kind::Accept), stop(2, Kind::Accept), stop(1, Kind::Accept)];
+        edits.extend((0..8).map(|k| stop(1, Kind::Objective(k))));
+        edits.extend([
+            stop(1, Kind::TurnIn),
+            stop(2, Kind::TurnIn),
+            Edit::GrindTo { level: 11 },
+        ]);
+        let mut edited = planner.edit(&edits);
+        assert_eq!(edited.errors(), 0);
+        assert!(
+            edited
+                .trace
+                .iter()
+                .any(|t| matches!(t.event, Event::SharedObjective { .. }))
+        );
+        // As with a grind planned in a town, there are no mobs at the recorded grind location.
+        let town = &p.model.quests[p.model.index[&1]].ends[0];
+        let grind = edited
+            .trace
+            .iter_mut()
+            .find(|t| matches!(t.event, Event::Grind { .. }))
+            .unwrap();
+        let Event::Grind { near, zone, .. } = &mut grind.event else {
+            unreachable!()
+        };
+        *near = town.pos;
+        *zone = town.zone;
+        let guide = export::build_traced(
+            &planner,
+            &p.profile,
+            &edited.route,
+            &edited.trace,
+            edited.breakdown.total,
+            edited.breakdown,
+        );
+        let accept = guide
+            .steps
+            .iter()
+            .position(|s| s.quest == Some(1) && s.kind == export::StepKind::Accept)
+            .unwrap();
+        let last = guide
+            .steps
+            .iter()
+            .rposition(|s| s.quest == Some(1) && s.kind == export::StepKind::Objective)
+            .unwrap();
+        assert!(last - accept > 8, "shared credit adds instructions to the escort");
+        assert!(
+            guide.steps[accept..last]
+                .iter()
+                .any(|s| s.quest == Some(2) && s.kind == export::StepKind::Objective),
+            "the shared bounty stays visible at its kill location"
+        );
+        assert!(
+            !guide.steps[accept..last]
+                .iter()
+                .any(|s| s.kind == export::StepKind::Grind),
+            "no grind may interrupt the escort: {:?}",
+            guide.steps.iter().map(|s| (&s.kind, s.quest)).collect::<Vec<_>>()
+        );
+        assert!(
+            guide.steps.iter().any(|s| s.kind == export::StepKind::Grind),
+            "the grind is retained"
+        );
+    }
 
     #[test]
     fn manual_notes_on_moved_grind_stay_in_export() {

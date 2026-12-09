@@ -51,7 +51,13 @@ local function TransportKey(sender)
 end
 
 --- The name players see (without the realm).
-local function Short(key) return (key:gsub("%-.*", "")) end
+local function Short(key)
+    local first, last, ruleset = key:match("^([^%-]+)%-([^%-]+)%-([^%-]+)$")
+    if first and (ruleset == "Normal" or ruleset == "PvP" or ruleset == "RP" or ruleset == "Hardcore") then
+        return first .. " " .. last
+    end
+    return (key:gsub("%-.*", ""))
+end
 
 local function Roster() return FG.RegionalParty and FG:RegionalParty() end
 
@@ -83,7 +89,7 @@ local function PeerBit(key, sender, members)
     if not peer then return end
     local found
     for i, p in ipairs(route and route.players or {}) do
-        local full = p.n == TransportKey(sender) and Short(p.n) == peer.name
+        local full = FG:MatchesCharacterKey(p.n, peer.name) or p.n == TransportKey(sender) and Short(p.n) == peer.name
         local legacy = Short(p.n) == peer.first
             and peer.race
             and peer.class
@@ -174,9 +180,8 @@ end
 function Group:Candidates(r)
     local out = {}
     if not r or not r.players then return out end
-    local key = FG:CharacterKey()
     for i, p in ipairs(r.players) do
-        if p.n == key then return { i - 1 } end
+        if FG:MatchesCharacterKey(p.n) then return { i - 1 } end
     end
     local _, _, race = UnitRace("player")
     local _, _, class = UnitClass("player")
@@ -497,8 +502,15 @@ local function Receive(message, sender)
         end
         return
     end
-    local key = member and member.key or TransportKey(sender)
-    if key == FG:CharacterKey() then return end
+    local key
+    if member then
+        key = member.key
+    elseif FG.Edition == "forever" then
+        key = FG:CharacterKey(sender)
+    else
+        key = TransportKey(sender)
+    end
+    if not key or key == FG:CharacterKey() then return end
     if kind == "H" then
         SendAll()
         return

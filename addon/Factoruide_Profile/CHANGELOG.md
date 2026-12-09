@@ -6,6 +6,8 @@ under Unreleased; `scripts/release.sh` gives them the release's version.
 
 ## Unreleased
 
+- WoW Forever: guides and party updates recognize full names on clients that identify characters by ruleset.
+
 - WoW Forever characters sharing a first name now keep separate guides, progress and profiles by surname.
 - First-name-only guide history stays in its old record; new full-name records start with fresh progress.
 - Profession caps use the client's skill IDs and localized profession names, including skills hidden under collapsed legacy headers.

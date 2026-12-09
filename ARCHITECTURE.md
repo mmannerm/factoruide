@@ -12,6 +12,8 @@ can do in the game version: its giver and turn-in, its objectives and where to d
 kill, items to loot with their drop rates, objects to use), its prerequisites, the quests it
 excludes, its level and its XP. The player's choices filter and shape it: excluded zones and
 dungeons, forced dungeons, class quests to keep, professions to level.
+With elite quests disabled, `solo_elite_kills` defaults to zero: lone elites are excluded too.
+Explicitly requested quests and required class chains retain their eligibility exception.
 
 Duplicate prerequisite links from different sources count once. Race and class alternatives
 keep eligible branches when any exist. Edition-specific `quests.toml` can replace `pre_all`
@@ -107,6 +109,11 @@ level:
   and Improved Ghost Wolf at the edition's level and rank. Acquisition follows each edition's
   quests and trainer data. An edition's `movement.toml` can supply missing trainer levels;
   native records take precedence. Aquatic Form travel is not modeled.
+- **Escorts and events**: quests marked as walked escorts stay uninterrupted from acceptance
+  through their last objective. Construction and insertions keep those stops together; replay
+  abandons an active escort if another stop interrupts it. Optional pickups, training, selling
+  and farming wait, and exported catch-up grinds go before acceptance. Shared objective credit
+  still appears at the camp where it is earned.
 - **Fights and loot**: kill time grows with the level difference and shrinks with the
   character's **power** (below); elites are slower (or need a group); items to loot take as many
   kills as their drop rate requires.
@@ -131,8 +138,8 @@ level:
   `farm_share` (80%) of the mobs met are killed, fewer on a crowded server (the other players
   take their share, as at an objective's spot); the mobs of the log's quests are left to their
   objectives, which count them where they are done.
-  Automatic farming waits while a quest or carried-item timer runs; explicitly farmed walks
-  remain subject to the timer.
+  Automatic farming waits while a quest or carried-item timer runs, or an escort is active;
+  explicitly farmed walks remain subject to the timer.
   By default professions add no time or steps: only their quests are planned, once the skill curve reaches
   them (optional in the guide). Their reward is the profession's, not XP: they are kept once gray,
   and each one left out costs `profession_quest_weight`. With `profession_trainers` (off by

@@ -58,6 +58,21 @@ local handlers = { SKILL_LINES_CHANGED = {} }
 frame:RegisterEvent("SKILL_LINES_CHANGED")
 local readingSkills = false
 local legacySkills
+local waitingForIdentity = false
+local pendingWorld
+local resolvedName, resolvedRuleset, resolvedKey
+
+local function RulesetIdentity()
+    return FG.Edition == "forever" and not (RegionalUniqueNamesEnabled and RegionalUniqueNamesEnabled())
+end
+
+local function ResolveIdentity()
+    local name, ruleset = FG.PlayerFullName(), FG.Ruleset()
+    if not name:find(" ", 1, true) or not ruleset then return false end
+    resolvedName, resolvedRuleset = name, ruleset
+    resolvedKey = (name:gsub(" ", "-")) .. "-" .. ruleset
+    return true
+end
 
 --- Register a handler for an event; several modules may listen to the same event.
 function FG:On(event, fn)
@@ -94,14 +109,50 @@ function FG:Try(where, fn, ...)
     if not ok then self:Error(where, err) end
 end
 
+frame:RegisterEvent("UNIT_NAME_UPDATE")
+frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:SetScript("OnEvent", function(_, event, ...)
+    -- Loading state is needed even before character handlers can safely initialize.
+    if event == "LOADING_SCREEN_ENABLED" then FG.loading = true end
+    if event == "LOADING_SCREEN_DISABLED" then FG.loading = false end
+    if event == "PLAYER_LOGIN" then
+        resolvedName, resolvedRuleset, resolvedKey = nil, nil, nil
+        pendingWorld = nil
+        waitingForIdentity = RulesetIdentity() and not ResolveIdentity()
+        if waitingForIdentity then
+            FG:Print(
+                "Waiting for your full character name and ruleset before loading progress. If this persists, reload after the character has loaded."
+            )
+            return
+        end
+    elseif waitingForIdentity then
+        if event == "PLAYER_ENTERING_WORLD" then pendingWorld = { ... } end
+        -- A first name alone cannot own saved progress. No character handler runs until the
+        -- same login can be dispatched once under a complete identity.
+        if event == "PLAYER_ENTERING_WORLD" or event == "UNIT_NAME_UPDATE" and (...) == "player" then
+            if ResolveIdentity() then
+                waitingForIdentity = false
+                for _, fn in ipairs(handlers.PLAYER_LOGIN or {}) do
+                    FG:Try("PLAYER_LOGIN", fn)
+                end
+                if pendingWorld then
+                    for _, fn in ipairs(handlers.PLAYER_ENTERING_WORLD or {}) do
+                        FG:Try("PLAYER_ENTERING_WORLD", fn, pendingWorld[1], pendingWorld[2])
+                    end
+                    pendingWorld = nil
+                    if event == "PLAYER_ENTERING_WORLD" then return end
+                end
+            end
+        end
+        if waitingForIdentity then return end
+    end
     if event == "SKILL_LINES_CHANGED" then
         -- Header expansion is only a read. Its synchronous notifications must not advance the
         -- guide or schedule readers again. Real skill changes invalidate before any handler runs.
         if readingSkills then return end
         legacySkills = nil
     end
-    for _, fn in ipairs(handlers[event]) do
+    for _, fn in ipairs(handlers[event] or {}) do
         FG:Try(event, fn, ...)
     end
 end)
@@ -262,49 +313,113 @@ function FG.PlayerPosition()
     return mapID, math.floor(x * 10000 + 0.5) / 100, math.floor(y * 10000 + 0.5) / 100
 end
 
---- Saved identity, or the identity of an addon-message sender. Forever's second name is a
---- surname, not a realm; the full name is unique within a region, across connection realms.
---- The second result is the old, ambiguous local key on regional-name clients.
--- Keep the last readable normalized realm through loading screens, including for legacy keys.
+-- Prefer the client's explicit surname on regional-name clients; display-name APIs are for
+-- Forever clients without that contract. Only a complete identity is pinned after login.
+function FG.PlayerFullName(unit)
+    unit = unit or "player"
+    if unit == "player" and RulesetIdentity() and resolvedName then return resolvedName end
+    local first, surname = (UnitNameUnmodified or UnitName)(unit)
+    first = first or ""
+    if RegionalUniqueNamesEnabled and RegionalUniqueNamesEnabled() then
+        if surname and surname ~= "" then
+            return first .. Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR .. surname
+        end
+        return first
+    end
+    local answers = {}
+    if unit == "player" and C_PlayerInfo then
+        for _, name in ipairs({ "GetPlayerFullName", "GetFullName", "GetPlayerName" }) do
+            if type(C_PlayerInfo[name]) == "function" then
+                local ok, value = pcall(C_PlayerInfo[name], unit)
+                if ok and type(value) == "string" then answers[#answers + 1] = value end
+            end
+        end
+    end
+    for _, name in ipairs({ "UnitFullName", "GetUnitName" }) do
+        if type(_G[name]) == "function" then
+            local ok, value = pcall(_G[name], unit)
+            if ok and type(value) == "string" then answers[#answers + 1] = value end
+        end
+    end
+    for _, value in ipairs(answers) do
+        local a, b = value:match("^(%S+) (%S+)$")
+        if a == first and not b:find("[,%.]") then return value end
+    end
+    return first
+end
+
+-- Forever clients without regional names hide the realm; the game's ruleset separates them.
+local RULESETS = { { "HardcoreRuleset", "Hardcore" }, { "RPRuleset", "RP" }, { "PvPRuleset", "PvP" } }
+function FG.Ruleset()
+    if RulesetIdentity() and resolvedRuleset then return resolvedRuleset end
+    local active = C_GameRules and C_GameRules.IsGameRuleActive
+    local rules = Enum and Enum.GameRule
+    if type(active) ~= "function" or type(rules) ~= "table" then return nil end
+    local result = "Normal"
+    for _, r in ipairs(RULESETS) do
+        if rules[r[1]] == nil then return nil end
+        local ok, on = pcall(active, rules[r[1]])
+        if not ok or type(on) ~= "boolean" then return nil end
+        if on and result == "Normal" then result = r[2] end
+    end
+    return result
+end
+
+function FG.ForeverKey(name)
+    local ruleset = FG.Ruleset()
+    if not name:find(" ", 1, true) or not ruleset then return nil end
+    return (name:gsub(" ", "-")) .. "-" .. ruleset
+end
+
+--- Saved identity, or an addon-message sender's identity. Preserve deployed regional keys:
+--- that client contract makes the full name unique across connection realms and rulesets.
+--- Other Forever clients use upstream's full-name/ruleset keys. Never claim first-name history.
 local characterRealm
 function FG:CharacterKey(sender)
-    local name, surname = UnitName("player")
+    local name = UnitName("player") or ""
     characterRealm = GetNormalizedRealmName() or characterRealm
     local realm = characterRealm or GetRealmName() or ""
     local legacy = name .. "-" .. realm
     if RegionalUniqueNamesEnabled and RegionalUniqueNamesEnabled() then
-        name, surname = (UnitNameUnmodified or UnitName)("player")
-        if sender then
-            name = sender:match("^[^-]+") -- some clients append their internal connection realm
-        elseif surname and surname ~= "" then
-            name = name .. Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR .. surname
-        end
+        name = sender and sender:match("^[^-]+") or FG.PlayerFullName()
         local region = ({ "US", "KR", "EU", "TW", "CN" })[GetCurrentRegion()] or GetCurrentRegionName()
         return name .. "-" .. region, not sender and legacy or nil
+    end
+    if FG.Edition == "forever" then
+        if not sender and resolvedKey then return resolvedKey end
+        name = sender and sender:match("^[^-]+") or FG.PlayerFullName()
+        return FG.ForeverKey(name)
     end
     if sender then return sender:find("-", 1, true) and sender or sender .. "-" .. realm end
     return legacy
 end
 
+--- Exact full-name keys from upstream guides can identify a regional character on this ruleset.
+--- This is only for assignments and party slots, never permission to move saved character state.
+function FG:MatchesCharacterKey(key, name)
+    if not key then return false end
+    if key == self:CharacterKey(name) then return true end
+    name = name or FG.PlayerFullName()
+    return FG.Edition == "forever" and name:find(" ", 1, true) ~= nil and key == FG.ForeverKey(name)
+end
+
 -- During a loading screen the game can answer empty lists (done quests, professions...) without
 -- an error: the profile is not read then.
 FG.loading = false
-FG:On("LOADING_SCREEN_ENABLED", function() FG.loading = true end)
-FG:On("LOADING_SCREEN_DISABLED", function() FG.loading = false end)
+frame:RegisterEvent("LOADING_SCREEN_ENABLED")
+frame:RegisterEvent("LOADING_SCREEN_DISABLED")
 
 --- Regional identities of the current party, read from unit tokens instead of display-name
 --- lookups. Both sync features operate in parties, not raids.
 function FG:RegionalParty()
-    if not (RegionalUniqueNamesEnabled and RegionalUniqueNamesEnabled()) then return end
+    local regional = RegionalUniqueNamesEnabled and RegionalUniqueNamesEnabled()
+    if not regional and not (FG.Edition == "forever" and FG.PlayerFullName():find(" ", 1, true)) then return end
     local members = {}
     for i = 0, GetNumSubgroupMembers() do
         local unit = i == 0 and "player" or "party" .. i
-        local first, surname = (UnitNameUnmodified or UnitName)(unit)
+        local first = (UnitNameUnmodified or UnitName)(unit)
         if first then
-            local name = first
-            if surname and surname ~= "" then
-                name = name .. Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR .. surname
-            end
+            local name = FG.PlayerFullName(unit)
             local _, _, race = UnitRace(unit)
             local _, _, class = UnitClass(unit)
             members[#members + 1] = {
