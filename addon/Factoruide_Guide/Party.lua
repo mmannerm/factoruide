@@ -68,12 +68,13 @@ FG:On("CHAT_MSG_ADDON", function(prefix, message, _, sender)
     local name
     if members then
         local member = FG:PartyMember(sender, members)
-        if not member or member.key == key then return end
+        if not member or not member.key or member.key == key then return end
         name = member.name
     else
         -- The Profile addon can still be an older version without surname-aware identities.
         name = Ambiguate(sender, "short")
-        if name == UnitName("player") then return end
+        local own = FG.PlayerFullName and FG.PlayerFullName() or UnitName("player")
+        if name == own then return end
     end
     if message == "R" then
         Party.progress[name] = {}

@@ -16,6 +16,9 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 
 ### Guides
 
+- Escorts are done in one go: the guide no longer leaves one for other quests and comes back to it later.
+- With elite quests disabled, lone elites are excluded by default; explicitly requested quests and required class quests keep theirs.
+
 - WoW Forever: finish the pylon chain before temple NPC turn-ins, keep a saved collar quest for Liranne, and collect the Mana Sieve before repairing the pylons.
 - WoW Forever: Strange Pylons guides visit all three pylons and follow the quest log's objective order.
 - Optional outdoor quest chains avoid grey and very low-green combat targets, including low-level item-drop sources; dungeon objectives and required chains remain eligible.
@@ -37,6 +40,8 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 
 ### Addon
 
+- WoW Forever: guides and party updates recognize full names on clients that identify characters by ruleset.
+
 - WoW Forever characters sharing a first name now keep separate guides, progress and profiles by surname.
 - First-name-only guide history stays in its old record; new full-name records start with fresh progress.
 - The original Horde Call of Air, Fire and Water deliveries now recognize equivalent trainer pickups and keep their turn-in.
@@ -53,6 +58,8 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 - Profession caps are recognized in the game's language even when the addon uses a different display language.
 
 ### WoW data
+
+- WoW Forever: the Timbermaw Hold quests wait for Neutral, the dwarves' Call of Fire stays in Loch Modan, and Betrayed (no longer offered) is left out.
 
 - WoW Forever: the quest data of the game's latest patch, with more quests available (Saving the Best for Last, Somber News, Hail the Dragonslayer...), class quests open to the right races, and more names in Spanish.
 - WoW Forever: more Riverglades quests can be planned, with corrected item starters, faction introductions, interactions and gathering locations.

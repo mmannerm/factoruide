@@ -859,6 +859,72 @@ fn an_older_group_member_can_start_past_an_automatic_class_target() {
     );
 }
 
+/// Elites off means no elite at all by default: a single elite to kill, or an item only an
+/// elite drops, leaves its quest out; with lone elites allowed (advanced setting) or elites on,
+/// both are planned.
+#[test]
+fn elites_off_leave_out_a_lone_elite() {
+    let conn = Fixture::new(Edition::Forever).file("forever_lone_elite").open();
+    let overrides = Overrides::load_edition(&repo().join("overrides"), Edition::Forever).unwrap();
+    let prepare = |elites: bool, lone: u32| {
+        let mut request = request("human", "warrior", &[]);
+        let params = [format!("allow_elite={elites}"), format!("solo_elite_kills={lone}")];
+        request.params = Some(overrides.params.with_overrides(&params).unwrap());
+        job::prepare(&conn, &overrides, &request, &|_| {}).expect("planned")
+    };
+    let has = |p: &job::Prepared, id: i64| p.model.index.contains_key(&id);
+    let defaults = overrides.params.with_overrides(&[]).unwrap();
+    let p = prepare(false, defaults.solo_elite_kills as u32);
+    assert!(!has(&p, 93400), "the elite to kill left out");
+    assert!(!has(&p, 93401), "the elite's item left out");
+    let p = prepare(false, 2);
+    assert!(has(&p, 93400), "the lone elite killed");
+    assert!(has(&p, 93401), "the lone elite's item looted");
+    let p = prepare(true, 0);
+    assert!(has(&p, 93400) && has(&p, 93401), "both planned with elites");
+}
+
+/// Requested class chains keep an elite prerequisite even with the stricter default filter.
+#[test]
+fn selected_class_chains_keep_elites_when_elites_are_off() {
+    let conn = Fixture::new(Edition::Forever).file("forever_elite_chain").open();
+    conn.execute("UPDATE m_quest SET classes_mask = 1 WHERE id = 93001", [])
+        .unwrap();
+    conn.execute_batch(
+        "INSERT INTO m_class_requirement (id, class_id, name, min_level, by_default, source)
+         VALUES (93001, 1, 'After the Threat', 20, 0, 'test');
+         INSERT INTO m_class_requirement_quest (requirement_id, quest_id) VALUES (93001, 93001);",
+    )
+    .unwrap();
+    let overrides = Overrides::load_edition(&repo().join("overrides"), Edition::Forever).unwrap();
+    for (selected, all) in [(false, false), (true, false), (false, true)] {
+        let mut req = request("human", "warrior", &[]);
+        req.to_level = 30;
+        if selected {
+            req.required_class_quests = Some(vec!["After the Threat".into()]);
+        }
+        req.params = Some(
+            overrides
+                .params
+                .with_overrides(&[
+                    "allow_elite=false".into(),
+                    "solo_elite_kills=0".into(),
+                    format!("all_class_quests={all}"),
+                ])
+                .unwrap(),
+        );
+        let p = job::prepare(&conn, &overrides, &req, &|_| {}).unwrap();
+        if selected || all {
+            for id in [93000, 93001] {
+                let q = &p.model.quests[*p.model.index.get(&id).expect("the requested class chain is available")];
+                assert!(q.mandatory, "the class chain keeps quest {id}");
+            }
+        } else {
+            assert!(!p.model.index.contains_key(&93000), "the unrequested elite is left out");
+        }
+    }
+}
+
 /// A class chain of eight quests going back and forth between far places (the dwarf shaman's Call
 /// of Water), level 12, gray from level 18, with forty quests at hand that give more XP, planned from
 /// `from`: the levels its last quest is turned in at, the route valid.

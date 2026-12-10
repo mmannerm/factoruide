@@ -337,7 +337,7 @@ fn objective_finished_on_the_way_is_not_done_twice() {
 /// Elite camps need a few more levels than a lone elite, not a multiple of the level.
 #[test]
 fn elite_camp_needs_a_few_levels_more() {
-    let p = human_warrior();
+    let p = &prepare("human", "warrior", 30, &["progression=cautious", "allow_elite=true"]);
     let planner = planner(p);
     let tharilzun = quest(p, 19).unwrap();
     let q = &p.model.quests[tharilzun as usize];
@@ -2404,6 +2404,126 @@ fn late_timed_quest_is_given_up() {
         assert_eq!(spent.quest_xp > 0, turned_in, "reward with limit {limit:?}");
     }
 }
+/// An escort is walked to its end once taken: a stop of another quest between its accept and its
+/// objective fails it (the route is refused), and the guide keeps them together.
+#[test]
+fn an_escort_is_walked_to_its_end_at_once() {
+    let p = leveling(30)
+        .levels(22, 30)
+        .quest(
+            Q::new(800, "Free From the Hold")
+                .level(24)
+                .xp(2000)
+                .escort()
+                .giver(3, 30.0, 40.0)
+                .objective(Obj::visit(
+                    "Escort Tharnariun out",
+                    At {
+                        zone: 3,
+                        x: 34.0,
+                        y: 70.0,
+                    },
+                )),
+        )
+        .quest(
+            Q::new(801, "Wolves")
+                .level(24)
+                .xp(2000)
+                .giver(3, 31.0, 41.0)
+                .kill("Wolf", 24, 4, 3, 50.0, 30.0),
+        )
+        .build();
+    let e = p.model.index[&800] as u32;
+    let w = p.model.index[&801] as u32;
+    let planner = planner(&p);
+    // Refused (its objective left to do once given up), or given up.
+    let given_up = |route: &[Stop]| {
+        let mut trace = Vec::new();
+        planner.simulate_full(route, Some(&mut trace)).is_none()
+            || trace
+                .iter()
+                .any(|t| matches!(t.event, Event::Abandon { quest } if quest == e as usize))
+    };
+    let stops = |order: &[(u32, Kind)]| order.iter().map(|&(q, k)| Stop::quest(q, k)).collect::<Vec<_>>();
+    let (a, o, t) = (Kind::Accept, Kind::Objective(0), Kind::TurnIn);
+    let apart = stops(&[(e, a), (w, a), (w, o), (e, o), (e, t), (w, t)]);
+    let together = stops(&[(w, a), (e, a), (e, o), (w, o), (e, t), (w, t)]);
+    assert!(given_up(&apart), "a wolf hunt in the middle of the escort fails it");
+    assert!(!given_up(&together), "the escort walked at once");
+
+    let route = planner.greedy();
+    let accept = route
+        .iter()
+        .position(|s| *s == Stop::quest(e, a))
+        .expect("the escort taken");
+    assert_eq!(
+        route[accept + 1],
+        Stop::quest(e, o),
+        "its objective right after: {route:?}"
+    );
+}
+
+/// Ordinary travel may farm nearby mobs; following an active escort cannot pause for them.
+#[test]
+fn an_escort_does_not_farm_on_the_way() {
+    let farmed = |escort: bool| {
+        let mut quest = Q::new(800, "Reach the far camp")
+            .level(10)
+            .giver(1, 10.0, 50.0)
+            .objective(Obj::visit(
+                "Reach the camp",
+                At {
+                    zone: 1,
+                    x: 90.0,
+                    y: 50.0,
+                },
+            ));
+        if escort {
+            quest = quest.escort();
+        }
+        let p = Scenario::new()
+            .levels(10, 12)
+            .params(|p| {
+                p.farm_on_way = true;
+                p.farm_share = 1.0;
+            })
+            .mobs(1, 70.0, 50.0, 10, 20)
+            .quest(quest)
+            .build();
+        let planner = planner(&p).explicit();
+        let route = [Stop::quest(0, Kind::Accept), Stop::quest(0, Kind::Objective(0))];
+        let edits: Vec<_> = route
+            .iter()
+            .map(|&stop| Edit::Stop {
+                stop,
+                farm: false,
+                spot: None,
+            })
+            .collect();
+        let edited = planner.edit(&edits);
+        assert_eq!(edited.errors(), 0);
+        let accept = edited
+            .trace
+            .iter()
+            .position(|t| matches!(t.event, Event::Stop { stop, .. } if stop.kind == Kind::Accept))
+            .unwrap();
+        let objective = edited
+            .trace
+            .iter()
+            .position(|t| matches!(t.event, Event::Stop { stop, .. } if matches!(stop.kind, Kind::Objective(_))))
+            .unwrap();
+        edited.trace[accept..objective]
+            .iter()
+            .filter_map(|t| match t.event {
+                Event::Farm { kills, .. } => Some(kills),
+                _ => None,
+            })
+            .sum::<u32>()
+    };
+    assert!(farmed(false) > 0, "the ordinary walk passes a farmable camp");
+    assert_eq!(farmed(true), 0, "the escort keeps walking past optional farming");
+}
+
 /// The Affray: Big Will only comes out once the grate is stepped on, so a route killing him first
 /// is refused. Taken at level 30, too weak for him within the ten minutes, the quest is taken
 /// once the character is strong enough and turned in, not given up.

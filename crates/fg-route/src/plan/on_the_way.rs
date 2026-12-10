@@ -214,8 +214,8 @@ impl Simulator<'_> {
         if !(p.farm_on_way || all) || p.farm_corridor <= 0.0 || a.continent != b.continent || a == b {
             return;
         }
-        // Optional farming waits until quest and carried-item clocks finish.
-        if !all && !s.timers.is_empty() {
+        // Optional farming waits until escorts and quest/carried-item clocks finish.
+        if !all && (!s.timers.is_empty() || s.escort.is_some()) {
             return;
         }
         let budget = if all { i64::MAX } else { self.growth().farm_budget(s) };
@@ -363,6 +363,8 @@ impl Simulator<'_> {
                         let at_level = || self.gate_level(s, Stop::quest(i, kind)) <= s.level;
                         let wanted = if start {
                             s.log + 1 + CAMP_LOG_MARGIN <= self.params.quest_log_size
+                                // An escort is walked at once, by its own stops.
+                                && !q.walked_escort()
                                 && self.availability().can_accept(s, i)
                                 && !self.ix.blocks[iu].iter().any(|&y| {
                                     s.planned.flags[y as usize] & 1 != 0

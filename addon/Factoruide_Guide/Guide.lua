@@ -1648,8 +1648,13 @@ local function AutoRoute()
         end
     end
     if found then return found end
-    local key = FG:CharacterKey()
-    local assigned = FG.Assignments and FG.Assignments[key]
+    local assignments = FG.Assignments or {}
+    local assigned = assignments[FG:CharacterKey()]
+    if not assigned and FG.Edition == "forever" then
+        -- Upstream's full-name/current-ruleset key is exact; a first-name assignment is not.
+        local fullName = FG.PlayerFullName()
+        if fullName:find(" ", 1, true) then assigned = assignments[FG.ForeverKey(fullName)] end
+    end
     if assigned and routes[assigned] then return assigned end
 end
 

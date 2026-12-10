@@ -203,10 +203,15 @@ addon's tests follow each of them.
 ## In game: the addon
 
 On WoW Forever, guides and profiles are saved separately for each full character name.
-When upgrading from a version that combined characters with the same first name, the addon
-keeps the old record without assigning its ambiguous guide progress to another character.
-Existing full-name records keep their own progress. A new full-name record starts with fresh
-progress and a guide matching its race and class; choose one in `/fg` if several match.
+Clients with regional unique names keep the existing `Full Name-US` identity; other Forever
+clients use `First-Last-Ruleset`. Existing records stay intact, and the addon does not move
+history between these formats or assign first-name-only history to another character.
+An unchanged identity keeps its progress. A new identity starts with fresh progress and a guide
+matching its race and class; choose one in `/fg` if several match. Exact full-name guide
+assignments from the current ruleset are recognized without importing another record's progress.
+On clients without regional unique names, loading waits until a full name and ruleset can be
+read, then keeps that identity through loading screens. If the client only exposes a first name
+or cannot report its ruleset, this mode stays inactive and reports the missing identity.
 Already mixed progress cannot be separated retroactively. New full-name profiles and other
 character caches are collected afresh; visit a flight master to record known flight paths again.
 The old mixed profile may still appear in the app; remove it there after the new full-name
@@ -295,7 +300,10 @@ saved settings, or guides. Copy that addon to your AddOns directory and edit its
 `Builds.lua` before starting WoW. Set
 `Factoruide.CharacterTalentBuilds[edition][characterKey]` to
 `{ class = "WARRIOR", locale = "enUS", picks = { { 3, "Shield Specialization" }, ... } }`.
-Use the exact key returned by `Factoruide:CharacterKey()` (full name and region on Forever).
+Use the exact key returned by `Factoruide:CharacterKey()`: full name and region on Forever
+clients with regional unique names, or `First-Last-Ruleset` on other Forever clients.
+Existing regional keys keep their talent plans. Plans are never rebound to a different key
+automatically; after an identity-format change, set the verified key in `Builds.lua` explicitly.
 Each pick is one point, in leveling order; its first value is the talent tab (1-based)
 and its second is the talent name in the declared client locale.
 
@@ -314,7 +322,8 @@ FG_INSTALL_CHARACTER_TALENTS=1 with scripts/install-addon.sh for its first insta
 Restart WoW after adding addon files or changing the .toc.
 
 Two English Forever presets are available in Factoruide.CharacterTalentPresets.forever.
-Assign rogue_combat or mage_frost_arcane to a character key in local Builds.lua:
+Assign rogue_combat or mage_frost_arcane to the verified character key in local Builds.lua
+(the example below is for a client with regional unique names):
 ```lua
 local FG = Factoruide
 FG.CharacterTalentBuilds = FG.CharacterTalentBuilds or {}

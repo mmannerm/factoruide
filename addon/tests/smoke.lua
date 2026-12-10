@@ -245,6 +245,7 @@ IsTradeskillTrainer = function() return false end
 GetMoney = function() return 0 end
 IsInInstance = function() return false end
 IsInGroup = function() return false end
+GetNumSubgroupMembers = function() return 0 end
 IsInRaid = function() return false end
 ObjectiveTrackerFrame = {
     hidden = false,
@@ -297,7 +298,10 @@ time = os.time
 date = os.date
 GetTime = function() return os.clock() + 1000 end
 GetLocale = function() return "frFR" end
-UnitName = function() return "Brouz" end
+UnitName = function(unit) return unit == "party1" and "Pata" or "Brouz" end
+UnitFullName = function(unit) return UnitName(unit) .. " Test", "" end
+C_GameRules = { IsGameRuleActive = function() return false end }
+Enum = { GameRule = { HardcoreRuleset = 5, RPRuleset = 6, PvPRuleset = 7 } }
 GetNormalizedRealmName = function() return "Realm" end
 UnitRace = function() return "Gnome", "Gnome", 7 end
 UnitClass = function() return "Mage", "MAGE", 8 end
@@ -414,7 +418,7 @@ end
 if profileOnly then
     -- As the apps write it: the table last, one character a line (read as text, not run).
     FactoruideData = 'Factoruide.Routes = { x = { steps = {}, note = "FactoruideSent" } }\n'
-        .. 'FactoruideSent = {\n  ["Brouz-Realm"] = 1,\n  ["Other-Realm"] = 9,\n}\n'
+        .. 'FactoruideSent = {\n  ["Brouz-Test-Normal"] = 1,\n  ["Other-Normal"] = 9,\n}\n'
     FactoruideDataTime = 1700000000
 end
 load("Factoruide_Profile")
@@ -426,7 +430,7 @@ do
     local unitName, unmodified = UnitName, UnitNameUnmodified
     local regional, realm, region, regionName =
         RegionalUniqueNamesEnabled, GetNormalizedRealmName, GetCurrentRegion, GetCurrentRegionName
-    local constants, realmName = Constants, GetRealmName
+    local constants, realmName, edition = Constants, GetRealmName, FG.Edition
     local surname, shard, regionID = "Storm", "Connection1", 1
     UnitName = function() return "Shared", surname end
     UnitNameUnmodified = UnitName
@@ -447,6 +451,7 @@ do
     regionID = 3
     assert(FG:CharacterKey() == "Shared Storm-EU", "different region, different identity")
     RegionalUniqueNamesEnabled = function() return false end
+    FG.Edition = "classic"
     assert(FG:CharacterKey() == "Shared-Connection2", "ordinary realm identity unchanged")
     assert(FG:CharacterKey("Other-OtherRealm") == "Other-OtherRealm", "ordinary cross-realm sender unchanged")
     shard = nil
@@ -461,7 +466,7 @@ do
     UnitName, UnitNameUnmodified = unitName, unmodified
     RegionalUniqueNamesEnabled, GetNormalizedRealmName, GetCurrentRegion, GetCurrentRegionName =
         regional, realm, region, regionName
-    Constants, GetRealmName = constants, realmName
+    Constants, GetRealmName, FG.Edition = constants, realmName, edition
 end
 
 local Press, Key, Click, Option
@@ -546,8 +551,70 @@ fire("ADDON_LOADED", "Factoruide_Profile")
 -- The app learns the game loaded the addon, and which version.
 assert(FactoruideDB.seen and FactoruideDB.seen.version == "0.13.0" and FactoruideDB.seen.time, "seen")
 if not profileOnly then fire("ADDON_LOADED", "Factoruide_Guide") end
-fire("PLAYER_LOGIN")
-local char = FactoruideDB.characters["Brouz-Realm"]
+-- The surname and rules APIs may arrive after login. The first-only history must never be
+-- read, even by a different module or event, while this character's identity is unknown.
+do
+    local fullName, rules = UnitFullName, C_GameRules
+    local logins, worlds, worldFlags = 0, 0
+    FG:On("PLAYER_LOGIN", function() logins = logins + 1 end)
+    FG:On("PLAYER_ENTERING_WORLD", function(login, reload)
+        assert(logins >= 1, "world entry runs after character initialization")
+        worlds, worldFlags = worlds + 1, { login, reload }
+    end)
+    FactoruideDB.characters["Brouz-Normal"] = { seq = 73, events = {}, guide = { route = "wrong", step = 42 } }
+    FactoruideDB.profiles = { ["Brouz-Normal"] = { name = "Brouz-Normal", level = 60 } }
+    local wrongCharacter, wrongProfile =
+        FG.JSON(FactoruideDB.characters["Brouz-Normal"]), FG.JSON(FactoruideDB.profiles["Brouz-Normal"])
+    UnitFullName, C_GameRules = nil, nil
+    fire("PLAYER_LOGIN")
+    assert(logins == 0 and FG:CharacterKey() == nil, "first name cannot initialize character state")
+    assert(not FG:MatchesCharacterKey("Brouz-Normal"), "first-only keys cannot match an assignment")
+    fire("QUEST_ACCEPTED", 179)
+    fire("QUEST_LOG_UPDATE")
+    fire("LOADING_SCREEN_ENABLED")
+    assert(FG.loading, "pending initialization still observes the loading boundary")
+    fire("LOADING_SCREEN_DISABLED")
+    assert(not FG.loading, "the loading boundary can finish while identity is pending")
+    fire("PLAYER_ENTERING_WORLD", true, false)
+    UnitFullName = fullName
+    fire("UNIT_NAME_UPDATE", "player")
+    assert(logins == 0 and FG:CharacterKey() == nil, "a surname without known rules still cannot initialize")
+    C_GameRules = { IsGameRuleActive = function() error("rules not loaded") end }
+    -- A later loading screen must not erase the original login event's flags.
+    fire("PLAYER_ENTERING_WORLD", false, false)
+    assert(logins == 0, "a failed rules read is not a Normal ruleset")
+    C_GameRules = rules
+    fire("UNIT_NAME_UPDATE", "party1")
+    assert(logins == 0, "another unit's name does not initialize the player")
+    fire("UNIT_NAME_UPDATE", "player")
+    assert(
+        logins == 1 and FG:CharacterKey() == "Brouz-Test-Normal",
+        "full identity initializes once: "
+            .. logins
+            .. ":"
+            .. tostring(FG:CharacterKey())
+            .. ":"
+            .. tostring(FG.PlayerFullName())
+            .. ":"
+            .. tostring(FG.Ruleset())
+    )
+    assert(
+        worlds == 1 and worldFlags[1] == true and worldFlags[2] == false,
+        "the first pending world entry keeps its login flags and replays once"
+    )
+    UnitFullName, C_GameRules = nil, nil
+    fire("PLAYER_ENTERING_WORLD", false, false)
+    fire("UNIT_NAME_UPDATE", "player")
+    FG.Profile:Snapshot()
+    assert(logins == 1 and FG:CharacterKey() == "Brouz-Test-Normal", "later API gaps retain the initialized identity")
+    assert(
+        FG.JSON(FactoruideDB.characters["Brouz-Normal"]) == wrongCharacter,
+        "ambiguous character history is untouched"
+    )
+    assert(FG.JSON(FactoruideDB.profiles["Brouz-Normal"]) == wrongProfile, "ambiguous profile is untouched")
+    UnitFullName, C_GameRules = fullName, rules
+end
+local char = FactoruideDB.characters["Brouz-Test-Normal"]
 
 -- The profile keeps the learned cap even when current skill has not reached the old cap.
 do
@@ -556,7 +623,7 @@ do
     GetProfessions = function() return 5 end
     GetProfessionInfo = function() return "Cuisine", 0, 125, 225, 0, 0, 185 end
     FG.Profile:Snapshot()
-    local skill = FactoruideDB.profiles["Brouz-Realm"].professions[1]
+    local skill = FactoruideDB.profiles["Brouz-Test-Normal"].professions[1]
     assert(skill.line == 185 and skill.rank == 125 and skill.cap == 225, "known Expert cap saved")
 
     GetProfessions, GetProfessionInfo = nil, nil
@@ -564,12 +631,12 @@ do
     GetSkillLineInfo = function() return "Cuisine", false, false, 150, 0, 0, 150 end
     fire("SKILL_LINES_CHANGED")
     FG.Profile:Snapshot()
-    skill = FactoruideDB.profiles["Brouz-Realm"].professions[1]
+    skill = FactoruideDB.profiles["Brouz-Test-Normal"].professions[1]
     assert(skill.line == 185 and skill.rank == 150 and skill.cap == 150, "skills-list cap saved")
     GetSkillLineInfo = function() return "Monte", false, false, 75, 0, 0, 75 end
     fire("SKILL_LINES_CHANGED")
     FG.Profile:Snapshot()
-    assert(FactoruideDB.profiles["Brouz-Realm"].riding == 75, "legacy French Riding name retained")
+    assert(FactoruideDB.profiles["Brouz-Test-Normal"].riding == 75, "legacy French Riding name retained")
     GetProfessions, GetProfessionInfo = professions, professionInfo
     GetNumSkillLines, GetSkillLineInfo = skillLines, skillInfo
     fire("SKILL_LINES_CHANGED")
@@ -583,7 +650,10 @@ if profileOnly then
     fire("QUEST_DETAIL", 0)
     fire("QUEST_ACCEPTED", 179)
     assert(#char.events >= 2, "collector recorded events")
-    assert(FG.DataSent["Brouz-Realm"] == 1 and FactoruideData == nil, "Factoruide_Data's sent seqs read, text let go")
+    assert(
+        FG.DataSent["Brouz-Test-Normal"] == 1 and FactoruideData == nil,
+        "Factoruide_Data's sent seqs read, text let go"
+    )
     assert(FG.DataGuide == nil and FG.Routes == nil, "no guide kept without the guide part")
     -- The rows go on after the last the server has.
     assert(tonumber(char.events[1]:match("^(%d+)")) == 2, "numbered after the sent seq: " .. char.events[1])
@@ -616,13 +686,13 @@ if profileOnly then
     calls.StaticPopup_Show = nil
     fire("QUEST_ACCEPTED", 179)
     FG.Profile:Snapshot()
-    local profile = FactoruideDB.profiles["Brouz-Realm"]
+    local profile = FactoruideDB.profiles["Brouz-Test-Normal"]
     assert(profile and profile.level == 1 and profile.class == "MAGE", "profile saved")
     -- The export needs nothing of the guide part.
     Press("export")
     local _, edit = FG.TextWindow:Parts()
     local json = LibStub("LibDeflate"):DecompressDeflate(LibStub("LibDeflate"):DecodeForPrint(edit:GetText():sub(6)))
-    assert(json and json:find('"character":"Brouz-Realm"', 1, true), "export without the guide")
+    assert(json and json:find('"character":"Brouz-Test-Normal"', 1, true), "export without the guide")
     assert(not json:find('"collector"', 1, true) and not json:find('"events"', 1, true), "no collector rows")
     assert(next(FactoruideDB.errors or {}) == nil, "no error: " .. tostring(next(FactoruideDB.errors or {})))
     print("profile only ok: " .. #char.events .. " events")
@@ -1210,7 +1280,7 @@ do
     Trip(4)
     assert(char.guide.step == 1, "a character already in flight does not cancel an excursion")
     flying = false
-    Trip(4, { { n = "Brouz-Realm", race = 7, class = 8 }, { n = "Pata-Realm", race = 1, class = 1 } })
+    Trip(4, { { n = "Brouz-Test-Normal", race = 7, class = 8 }, { n = "Pata-Test-Normal", race = 1, class = 1 } })
     assert(char.guide.step == 1, "our caps cannot cancel another group member's training trip")
     local mixed = Trip(nil)
     mixed.steps[3] = { k = "turnin", t = "Other business", q = 812345, lvl = 20 }
@@ -1264,7 +1334,7 @@ do
     Trip(29.93)
     assert(char.guide.step == 1, "do not bypass a trip while on a taxi")
     flying = false
-    Trip(29.93, { { n = "Brouz-Realm", race = 7, class = 8 }, { n = "Pata-Realm", race = 1, class = 1 } })
+    Trip(29.93, { { n = "Brouz-Test-Normal", race = 7, class = 8 }, { n = "Pata-Test-Normal", race = 1, class = 1 } })
     assert(char.guide.step == 1, "one player's position cannot bypass a group trip")
     completed[8410] = nil
     Trip(29.93)
@@ -1487,11 +1557,14 @@ do
         steps[#steps + 1] = { k = "grind", t = "Grind", lvl = 60 }
         local guide =
             { race = 7, class = 8, faction = "Alliance", fromLevel = 21, toLevel = 60, time = 1, steps = steps }
-        local wasInGroup, wasInParty = IsInGroup, UnitInParty
+        local wasInGroup, wasInParty, wasUnitName, wasMembers = IsInGroup, UnitInParty, UnitName, GetNumSubgroupMembers
         if case.otherPlayer then
             IsInGroup = function() return true end
             UnitInParty = function(name) return name == "Other" end
-            guide.players = { { n = "Brouz-Realm", race = 7, class = 8 }, { n = "Other-Realm", race = 1, class = 1 } }
+            UnitName = function(unit) return unit == "party1" and "Other" or "Brouz" end
+            GetNumSubgroupMembers = function() return 1 end
+            guide.players =
+                { { n = "Brouz-Test-Normal", race = 7, class = 8 }, { n = "Other-Test-Normal", race = 1, class = 1 } }
             steps[3].mb = 2
         end
         FG.Routes[case.name] = guide
@@ -1519,7 +1592,7 @@ do
             onQuest[1532] = nil
         end
         onQuest[1531] = nil
-        IsInGroup, UnitInParty = wasInGroup, wasInParty
+        IsInGroup, UnitInParty, UnitName, GetNumSubgroupMembers = wasInGroup, wasInParty, wasUnitName, wasMembers
     end
     useRoute("skip-test")
 end
@@ -2166,15 +2239,49 @@ assert(char.guide.step == 3, "back at the spirit healer, step " .. char.guide.st
 print("death skip ok")
 
 -- Group sync: a member's progress shows next to the objective.
+GetNumSubgroupMembers = function() return 1 end
 Ambiguate = function(name) return (name:gsub("%-.*", "")) end
 for _, f in ipairs(frames) do
     if f.events.CHAT_MSG_ADDON and f.OnEvent then
-        f:OnEvent("CHAT_MSG_ADDON", "FGSYNC1", "R", "PARTY", "Pata-Realm")
-        f:OnEvent("CHAT_MSG_ADDON", "FGSYNC1", "7101:3;33:x", "PARTY", "Pata-Realm")
+        f:OnEvent("CHAT_MSG_ADDON", "FGSYNC1", "R", "PARTY", "Pata-Test-Normal")
+        f:OnEvent("CHAT_MSG_ADDON", "FGSYNC1", "7101:3;33:x", "PARTY", "Pata-Test-Normal")
     end
 end
-assert(FG.Party:Suffix(7101, 1, 8):find("Pata 3", 1, true), "party progress shown: " .. FG.Party:Suffix(7101, 1, 8))
+assert(
+    FG.Party:Suffix(7101, 1, 8):find("Pata Test 3", 1, true),
+    "party progress shown: " .. FG.Party:Suffix(7101, 1, 8)
+)
 print("party ok")
+
+-- A character with a second name (WoW Forever): our own message is ignored, and one from a
+-- namesake that shares our first name is kept.
+do
+    local env = setmetatable({
+        CreateFrame = stub,
+        SlashCmdList = {},
+        UnitName = function() return "Accidental" end,
+        UnitFullName = function(unit) return unit == "party1" and "Accidental Blink" or "Accidental Tusk", "" end,
+        GetNumSubgroupMembers = function() return 1 end,
+    }, { __index = _G })
+    env._G = env
+    local identity = {}
+    setfenv(assert(loadfile("addon/Factoruide_Profile/Core.lua")), env)("Factoruide_Profile", identity)
+    setfenv(assert(loadfile("addon/Factoruide_Guide/Party.lua")), env)()
+    identity.frame:OnEvent("PLAYER_LOGIN")
+    local function from(sender, message) identity.frame:OnEvent("CHAT_MSG_ADDON", "FGSYNC1", message, "PARTY", sender) end
+    from("Accidental Tusk-Realm", "7101:1")
+    assert(identity.Party.progress["Accidental Tusk"] == nil, "our own message is ignored")
+    from("Accidental Blink-Realm", "7101:2")
+    local theirs = identity.Party.progress["Accidental Blink"]
+    assert(theirs and theirs[7101] and theirs[7101][1] == "2", "a namesake's message is kept")
+    identity.Party.progress["Accidental Blink"] = nil
+    from("Accidental-Realm", "7101:9")
+    assert(
+        theirs[7101][1] == "2" and identity.Party.progress.Accidental == nil,
+        "ambiguous first-name sender is rejected"
+    )
+end
+print("second name party ok")
 
 do
     -- Group guide: the same guide for two players, Pata (the warrior it is planned for) and us.
@@ -2185,7 +2292,7 @@ do
     local function fromPata(message)
         for _, f in ipairs(frames) do
             if f.events.CHAT_MSG_ADDON and f.OnEvent then
-                f:OnEvent("CHAT_MSG_ADDON", "FGGRP1", message, "PARTY", "Pata-Realm")
+                f:OnEvent("CHAT_MSG_ADDON", "FGGRP1", message, "PARTY", "Pata-Test-Normal")
             end
         end
     end
@@ -2198,7 +2305,7 @@ do
         time = 7,
         spells = { 100 },
         classSpells = { [8] = { 200 } },
-        players = { { n = "Pata-Realm", race = 1, class = 1 }, { n = "Brouz-Realm", race = 7, class = 8 } },
+        players = { { n = "Pata-Test-Normal", race = 1, class = 1 }, { n = "Brouz-Test-Normal", race = 7, class = 8 } },
         syncMax = 1,
         steps = {
             {
@@ -2281,6 +2388,7 @@ do
     assert(char.guide.step == 6, "marked done by everyone: passed, step " .. char.guide.step)
     -- Pata gone: our marks are enough.
     UnitInParty = function() return false end
+    GetNumSubgroupMembers = function() return 0 end
     assert(FG.Group:SkipShared(adapted.steps[5], 5), "alone, our marks are enough")
     sentMessages, IsInGroup, UnitInParty, playerLevel = {}, function() return false end, nil, 1
     UnitXP = function() return 0 end
@@ -2489,7 +2597,7 @@ do
 end
 
 -- Profile: what the app plans a guide from, saved at login, logout and with "Save the profile now".
-local profile = FactoruideDB.profiles["Brouz-Realm"]
+local profile = FactoruideDB.profiles["Brouz-Test-Normal"]
 assert(profile and profile.level == 1 and profile.race == 7 and profile.class == "MAGE", "profile saved")
 assert(profile.rested == 600 and profile.xp_max == 400 and profile.resting, "XP and rested XP")
 assert(profile.gear[1] == 6125, "gear worn")
@@ -2546,7 +2654,10 @@ do
     fire("PLAYER_LEAVING_WORLD")
     FG.Profile:Snapshot(false)
     assert(#profile.completed == 2 and #profile.professions == 1, "not read during a loading screen")
-    assert(FG:CharacterKey() == "Brouz-Realm" and profile.name == "Brouz-Realm", "the character keeps its key")
+    assert(
+        FG:CharacterKey() == "Brouz-Test-Normal" and profile.name == "Brouz-Test-Normal",
+        "the character keeps its key"
+    )
     fire("LOADING_SCREEN_DISABLED")
     -- After it, the game can still answer an empty list of done quests: done quests are never
     -- forgotten, the empty answer is kept as an error.
@@ -2558,6 +2669,39 @@ do
     assert(not profile.errors, "no error left")
 end
 print("loading screen ok")
+
+-- Resolve new identities in a fresh addon session; only complete names and known rules can
+-- initialize it. Once initialized, transient API gaps cannot change its owner.
+do
+    local surname, ruleset = nil, 7
+    local env = setmetatable({
+        CreateFrame = stub,
+        SlashCmdList = {},
+        UnitName = function() return "Accidental" end,
+        UnitFullName = function() return surname and ("Accidental " .. surname) end,
+        C_GameRules = { IsGameRuleActive = function(rule) return rule == ruleset end },
+        Enum = { GameRule = { HardcoreRuleset = 5, RPRuleset = 6, PvPRuleset = 7 } },
+    }, { __index = _G })
+    env._G = env
+    local identity = {}
+    setfenv(assert(loadfile("addon/Factoruide_Profile/Core.lua")), env)("Factoruide_Profile", identity)
+    assert(identity:CharacterKey() == nil, "no incomplete identity is usable")
+    surname = "Champion of the Horde"
+    assert(identity.PlayerFullName() == "Accidental", "a title is not a second name")
+    surname = "Tusk"
+    assert(identity:CharacterKey() == "Accidental-Tusk-PvP", "the available surname and ruleset are used")
+    surname = "Blink"
+    assert(identity:CharacterKey() == "Accidental-Blink-PvP", "the namesake has its own key")
+    ruleset = 5
+    assert(identity:CharacterKey() == "Accidental-Blink-Hardcore", "same name on another ruleset stays separate")
+    identity.frame:OnEvent("PLAYER_LOGIN")
+    surname, env.C_GameRules = nil, false
+    assert(
+        identity:CharacterKey() == "Accidental-Blink-Hardcore",
+        "only a resolved identity is pinned through API gaps"
+    )
+end
+print("second name ok")
 
 -- Reputations: every faction of the panel, those under a collapsed header too (opened for the
 -- reading, closed again), headers without points of their own left out.
@@ -4974,7 +5118,7 @@ C_QuestLog.GetAllCompletedQuestIDs = nil
 GetQuestsCompleted = function() return { [33] = true, [12] = true } end
 fire("PLAYER_LOGOUT")
 do
-    local done = FactoruideDB.profiles["Brouz-Realm"].completed
+    local done = FactoruideDB.profiles["Brouz-Test-Normal"].completed
     assert(done[1] == 12 and done[2] == 33 and #done == 2, "Classic completed quests")
 end
 assert(char.completed == nil and char.questLog == nil, "not copied into the collector's table")
@@ -5364,10 +5508,13 @@ assert(kept == 20, "errors capped, got " .. kept)
 print("error counter ok")
 
 -- Rows the app has (Sent.lua) are dropped at login, the seq keeps growing; at most 20000 rows.
-FactoruideSent = { ["Brouz-Realm"] = decodeRow(char.events[3])[1] }
+FactoruideSent = { ["Brouz-Test-Normal"] = decodeRow(char.events[3])[1] }
 local before = #char.events
 FG.Collector:Purge()
-assert(#char.events == before - 3 and decodeRow(char.events[1])[1] > FactoruideSent["Brouz-Realm"], "sent rows dropped")
+assert(
+    #char.events == before - 3 and decodeRow(char.events[1])[1] > FactoruideSent["Brouz-Test-Normal"],
+    "sent rows dropped"
+)
 local output
 local realPrint = print
 print = function(s) output = s end
@@ -5378,9 +5525,9 @@ for i = 1, 20010 do
     char.events[#char.events + 1] = { char.seq + i, 0, "kill", false, "npc", 6, false, false, false, 1, false }
 end
 char.seq = char.seq + 20010
-FactoruideSent = { ["Brouz-Realm"] = char.seq + 50 } -- saved variables older than what the app has
+FactoruideSent = { ["Brouz-Test-Normal"] = char.seq + 50 } -- saved variables older than what the app has
 FG.Collector:Purge()
-assert(#char.events == 0 and char.seq == FactoruideSent["Brouz-Realm"], "all sent, the seq follows")
+assert(#char.events == 0 and char.seq == FactoruideSent["Brouz-Test-Normal"], "all sent, the seq follows")
 FactoruideSent = nil
 FactoruideDB.errors = nil -- full after the error counter test
 for i = 1, 20010 do
@@ -5429,10 +5576,10 @@ local function ExportImport()
     local deflate = LibStub("LibDeflate")
 
     -- "Export my character": a fresh profile, compressed, in a window to copy (no collector rows).
-    local profile = FactoruideDB.profiles["Brouz-Realm"]
+    local profile = FactoruideDB.profiles["Brouz-Test-Normal"]
     char.events = { "101|5|kill||npc|6|1426|30|70|1|", "102|6|kill||npc|6|1426|30|70|1|", { 103, 0, "kill" } }
     char.events[4] = '104|7|loot||npc|6|1426|30|70|1|name=Wolf "Meat"%0A'
-    FactoruideDB.sent = { ["Brouz-Realm"] = 101 }
+    FactoruideDB.sent = { ["Brouz-Test-Normal"] = 101 }
     profile.flights = { [12] = true, [2] = true, [7] = false }
     playerLevel = 4
     Press("export")
@@ -5460,7 +5607,7 @@ local function ExportImport()
     local parsed = PythonJson(
         json,
         "assert d['format'] == 'factoruide-profile' and d['version'] == 1 and d['edition'] == 'forever'; "
-            .. "assert d['addon'] == '0.13.0' and d['character'] == 'Brouz-Realm'; "
+            .. "assert d['addon'] == '0.13.0' and d['character'] == 'Brouz-Test-Normal'; "
             .. "assert d['profile']['flights'] == [2, 12] and d['profile']['class'] == 'MAGE'; "
             .. "assert sorted(d) == ['addon', 'character', 'edition', 'format', 'profile', 'version']"
     )
@@ -5487,7 +5634,7 @@ local function ExportImport()
         1000,
         nil,
         'FG.Config = { locale = "enUS", compassShown = false }\n'
-            .. 'FactoruideSent = { ["Brouz-Realm"] = 150, ["Other-Realm"] = 3 }\n'
+            .. 'FactoruideSent = { ["Brouz-Test-Normal"] = 150, ["Other-Normal"] = 3 }\n'
     )
     local guideString = Encode(guideLua)
     Press("import")
@@ -5529,7 +5676,10 @@ local function ExportImport()
     action.OnClick()
     local kept = FactoruideDB.guides["web-mage"]
     assert(reloaded and kept and kept.created == 1000 and kept.version == 3, "guide kept, interface reloaded")
-    assert(FactoruideDB.sent["Brouz-Realm"] == 150 and FactoruideDB.sent["Other-Realm"] == 3, "sent seq imported")
+    assert(
+        FactoruideDB.sent["Brouz-Test-Normal"] == 150 and FactoruideDB.sent["Other-Normal"] == 3,
+        "sent seq imported"
+    )
     assert(#FG.Collector:Pending().events == 0, "rows up to the imported seq are sent")
     FG.Import:ApplySaved()
     assert(FG.Routes["web-mage"] and FG.Routes["gnome-mage"], "imported guides beside the files'")
@@ -5675,7 +5825,7 @@ Factoruide.Routes["wide-numbers"] = {
     assert(calls.StaticPopup_Show and calls.StaticPopup_Show[1] == "FACTORUIDE_RESET", "start over: asked")
     char.guide.skippedQuests[5004] = nil
     -- The choice is the character's, kept in its saved state.
-    assert(FactoruideDB.characters["Brouz-Realm"].guide.route == "duo", "choice saved per character")
+    assert(FactoruideDB.characters["Brouz-Test-Normal"].guide.route == "duo", "choice saved per character")
     FG.Guide:FollowChoice()
     assert(char.guide.route == "duo", "and kept")
     -- Delete: asked first (the game's dialog); the guide followed gone, back to the automatic choice.
@@ -5694,7 +5844,7 @@ Factoruide.Routes["wide-numbers"] = {
     -- as text; the guide part runs it (its memory counted to the guide part, not the profile's).
     local dataLua = GuideLua("solo", 5000)
         .. GuideLua("desk-mage", 5000):gsub("local FG = Factoruide\nFG.Routes = FG.Routes or {}\n", "")
-        .. 'FactoruideSent = { ["Brouz-Realm"] = 170 }\nFactoruide.Config = { compassShown = false }\n'
+        .. 'FactoruideSent = { ["Brouz-Test-Normal"] = 170 }\nFactoruide.Config = { compassShown = false }\n'
     local function LoadData(lua, when)
         FactoruideData, FactoruideDataTime = lua, when
         assert(loadfile("addon/Factoruide_Profile/Data.lua"))("Factoruide_Profile", FG)
@@ -5705,7 +5855,7 @@ Factoruide.Routes["wide-numbers"] = {
     assert(FG.Routes["desk-mage"] and FG.Routes.warrior and FG.Routes.solo.created == 5000, "union, newer data wins")
     assert(FG.Import.info.solo.source == "app" and FG.Import.info.warrior.source == "import", "sources")
     assert(FactoruideData == nil and FG.Import.data.time == 6000, "data run by the guide part, its text let go")
-    assert(FG.DataSent["Brouz-Realm"] == 170, "its sent seqs read by the profile part")
+    assert(FG.DataSent["Brouz-Test-Normal"] == 170, "its sent seqs read by the profile part")
     assert(FG:Get("compassShown") == true, "data's Config ignored")
     FG.Options:Refresh()
     assert(Row("desk-mage") and not Row("desk-mage").delete:IsShown(), "the app's guides are not deleted in game")
@@ -5739,9 +5889,12 @@ Factoruide.Routes["wide-numbers"] = {
     FactoruideDB.guideImport = { text = fixture:gsub("gnome%-mage", "old-mage"), time = 4000 }
     FG.Import:ApplySaved()
     assert(FactoruideDB.guideImport == nil and FactoruideDB.guides["old-mage"].created == 4000, "moved")
-    assert(FG.Assignments["Brouz-Realm"] == "old-mage", "assignments kept")
+    assert(FG.Assignments["Brouz-Realm"] == "old-mage", "assignments kept (an older key)")
     useRoute(nil)
-    assert(char.guide.route == "old-mage", "two gnome mage guides: the one assigned")
+    assert(char.guide.route == nil, "a legacy first-name assignment does not claim a guide")
+    FG.Assignments[FG:CharacterKey()] = "old-mage"
+    FG.Guide:FollowChoice()
+    assert(char.guide.route == "old-mage", "two gnome mage guides: the exact identity's assignment")
     useRoute("solo")
     assert(char.guide.route == "solo", "a choice wins over the assignment")
 
@@ -6264,6 +6417,12 @@ local function RegionalIdentityStateTest()
     fire("PLAYER_LOGIN")
     assert(FG.Guide:RouteName() == nil, "ambiguous first-name assignment does not choose another character's guide")
     assert(storm.guide.route == "storm" and storm.guide.marks[2], "other full-name choice and progress stay untouched")
+    FG.Assignments["Shared-Gale-Hardcore"] = "storm"
+    FG.Guide:FollowChoice()
+    assert(FG.Guide:RouteName() == nil, "another ruleset's full-name assignment is not ours")
+    FG.Assignments["Shared-Gale-Normal"] = "gale"
+    FG.Guide:FollowChoice()
+    assert(FG.Guide:RouteName() == "gale", "exact upstream full-name/current-ruleset assignment is recognized")
     FG.Assignments["Shared Gale-US"] = "gale"
     FG.Guide:FollowChoice()
     assert(FG.Guide:RouteName() == "gale", "exact full-name assignment still selects its guide")
@@ -6274,6 +6433,45 @@ local function RegionalIdentityStateTest()
     fire("PLAYER_LOGIN")
     assert(FG.Guide:RouteName() == "storm" and storm.guide.marks[2], "existing character resumes its own progress")
     C_QuestLog.GetAllCompletedQuestIDs = completedReader
+    local exact = FG.Group:Candidates({
+        players = {
+            { n = "Shared-Shade-Normal", race = 2, class = 7 },
+            { n = "Shared-Storm-Normal", race = 2, class = 7 },
+        },
+    })
+    assert(#exact == 1 and exact[1] == 1, "upstream full-name slot beats same-race/class namesakes")
+    -- The real identity resolver must keep optional deployed talent plans selected too.
+    local talentAddon = {
+        Edition = "forever",
+        CharacterKey = FG.CharacterKey,
+        Talents = {
+            Next = function() error("regional character fell back to the stock talent plan") end,
+            LearnNext = function() return true end,
+        },
+        CharacterTalentBuilds = {
+            forever = {
+                ["Shared Storm-US"] = {
+                    class = "SHAMAN",
+                    locale = "enUS",
+                    picks = { { 1, "Fork talent" } },
+                },
+            },
+        },
+        On = function() end,
+        Print = function() error("invalid preserved talent plan") end,
+    }
+    local talentEnv = setmetatable({
+        Factoruide = talentAddon,
+        GetLocale = function() return "enUS" end,
+        GetNumTalentTabs = function() return 1 end,
+        GetNumTalents = function() return 1 end,
+        GetTalentInfo = function() return "Fork talent", "icon", 1, 1, 0, 1 end,
+        GetTalentPrereqs = function() end,
+    }, { __index = _G })
+    local runtime = assert(loadfile("addon/Factoruide_CharacterTalents/Runtime.lua"))
+    setfenv(runtime, talentEnv)
+    runtime()
+    assert(talentAddon.Talents:Next().name == "Fork talent", "deployed full-name regional talent plan stays selected")
     -- Old group guides without full identities still select the matching race/class slot.
     local candidates = FG.Group:Candidates({
         players = {
@@ -6347,6 +6545,7 @@ do
             { "Peer Shade-OldConnection", "Peer Shade-OldConnection" },
             { "Peer Shade-US", "Peer Shade" },
             { "Peer Shade-US", "Peer Shade-NewConnection" },
+            { "Peer-Shade-Normal", "Peer Shade-NewConnection" },
         }) do
             local step = group(case[1])
             receive("Outsider Other", "S:87:1:1:10:0:100")
@@ -6419,6 +6618,99 @@ do
         for msg, count in pairs(FactoruideDB.errors or {}) do
             assert(errors[msg] == count, "regional party sync produced no addon errors: " .. msg)
         end
-        print("regional group legacy compatibility and ambiguity waits ok")
+        -- The same roster boundary applies when Forever supplies combined full names only.
+        RegionalUniqueNamesEnabled = function() return false end
+        UnitFullName = function(unit)
+            local member = members[unit]
+            return member and member.first .. " " .. member.surname or nil
+        end
+        members.party2 = { first = "Peer", surname = "Dusk", class = 4 }
+        step = group("Peer-Shade-Normal")
+        receive("Peer Shade", "S:87:1:1:10:0:100")
+        present = FG.Group:Present()
+        assert(
+            #present == 1 and present[1].key == "Peer-Shade-Normal" and present[1].bit == 1,
+            "ruleset identity binds its exact full-name peer"
+        )
+        receive("Peer", "S:87:1:2:10:0:100")
+        assert(not FG.Group:Passed(step, 1), "ruleset mode also rejects an ambiguous first-name sender")
+        print("regional and ruleset group identity boundaries ok")
+    end)()
+end
+
+-- New ruleset identities save independently while all earlier regional and ambiguous records stay intact.
+do
+    (function()
+        local surname, ruleset = "Storm", 7
+        RegionalUniqueNamesEnabled = function() return false end
+        UnitName = function() return "Dual" end
+        UnitNameUnmodified = UnitName
+        UnitFullName = function() return "Dual " .. surname end
+        GetNumSubgroupMembers = function() return 0 end
+        UnitRace = function() return "Orc", "Orc", 2 end
+        UnitClass = function() return "Shaman", "SHAMAN", 7 end
+        C_GameRules = { IsGameRuleActive = function(rule) return rule == ruleset end }
+        Enum.GameRule = { HardcoreRuleset = 5, RPRuleset = 6, PvPRuleset = 7 }
+        local function guide()
+            return {
+                race = 2,
+                class = 7,
+                faction = "Horde",
+                time = 1,
+                steps = { { k = "accept", q = 991001, lvl = 1 }, { k = "accept", q = 991002, lvl = 1 } },
+            }
+        end
+        FG.Routes = { one = guide(), two = guide() }
+        FG.Assignments = { ["Dual-Storm-PvP"] = "one", ["Dual-Shade-PvP"] = "two", ["Dual-"] = "two" }
+        FactoruideDB.characters["Dual-"] = { seq = 42, guide = { route = "two", step = 9 } }
+        FactoruideDB.characters["Dual Storm-US"] = { seq = 21, guide = { route = "one", step = 7 } }
+        FactoruideDB.profiles["Dual-"] = { name = "Dual-", level = 55 }
+        FactoruideDB.profiles["Dual Storm-US"] = { name = "Dual Storm-US", level = 50 }
+        local legacy = FG.JSON({ FactoruideDB.characters["Dual-"], FactoruideDB.profiles["Dual-"] })
+        local regional = FG.JSON({ FactoruideDB.characters["Dual Storm-US"], FactoruideDB.profiles["Dual Storm-US"] })
+        fire("PLAYER_LOGIN")
+        FG.Guide:Choose("two")
+        local storm = FactoruideDB.characters["Dual-Storm-PvP"]
+        storm.guide.marks[1] = true
+        FG.Profile:Save()
+        assert(
+            storm.seq == 0 and FactoruideDB.profiles["Dual-Storm-PvP"].name == "Dual-Storm-PvP",
+            "new ruleset identity saves without claimed legacy history"
+        )
+        FactoruideDB = assert(loadstring(assert(FG.Import.Serialize(FactoruideDB))))()
+        surname = "Shade"
+        fire("PLAYER_LOGIN")
+        local shade = FactoruideDB.characters["Dual-Shade-PvP"]
+        assert(shade.guide.route == "two" and not shade.guide.marks[1], "namesake saves to a separate record")
+        surname, ruleset = "Storm", 5
+        fire("PLAYER_LOGIN")
+        assert(FG.Guide:RouteName() == nil, "a different ruleset does not inherit the PvP assignment or choice")
+        ruleset = 7
+        fire("PLAYER_LOGIN")
+        storm = FactoruideDB.characters["Dual-Storm-PvP"]
+        assert(
+            storm.guide.route == "two" and storm.guide.marks[1],
+            "returning to the exact ruleset restores saved progress"
+        )
+        assert(
+            FG.JSON({ FactoruideDB.characters["Dual-"], FactoruideDB.profiles["Dual-"] }) == legacy,
+            "ambiguous records are unchanged across new identities"
+        )
+        assert(
+            FG.JSON({ FactoruideDB.characters["Dual Storm-US"], FactoruideDB.profiles["Dual Storm-US"] }) == regional,
+            "an absent regional contract does not silently claim a previously regional record"
+        )
+        local fullname, gameRules = UnitFullName, C_GameRules
+        UnitFullName, C_GameRules = nil, nil
+        fire("PLAYER_ENTERING_WORLD")
+        FG.Profile:Save()
+        assert(FG:CharacterKey() == "Dual-Storm-PvP", "a later rules API gap cannot change PvP ownership to Normal")
+        assert(
+            FactoruideDB.profiles["Dual-Storm-PvP"].name == "Dual-Storm-PvP",
+            "profile save keeps the resolved identity"
+        )
+        assert(FactoruideDB.characters["Dual-Storm-Normal"] == nil, "no Normal progress appears during a rules gap")
+        UnitFullName, C_GameRules = fullname, gameRules
+        print("ruleset character save/load and old-record preservation ok")
     end)()
 end
