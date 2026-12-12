@@ -803,6 +803,8 @@ pub struct SpellLevel {
 /// Quest corrections, applied over the bundled database.
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct QuestOverride {
+    /// This quest's NPC is inside its listed dungeon despite outdoor spawn records.
+    pub inside_npc: Option<i64>,
     pub id: i64,
     /// Verified race eligibility replacing the bundled mask; 0 means all races.
     pub races_mask: Option<i64>,

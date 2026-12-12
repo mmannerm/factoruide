@@ -71,12 +71,33 @@ impl QuestBuilder<'_> {
             givers.start_work = work;
             givers.held = Some(item);
         }
+        let inside_npc = self
+            .profile
+            .quest_overrides
+            .iter()
+            .rev()
+            .filter(|q| q.id == r.id)
+            .find_map(|q| q.inside_npc);
         for (role, kind, id) in relations {
             if givers.held.is_some() && *role == Role::Start {
                 continue;
             }
             if *kind != EntityKind::Item {
-                if let Some(loc) = self.locate(*kind, *id, Some(&start.pos)) {
+                let location = if *kind == EntityKind::Npc && inside_npc == Some(*id) {
+                    let dungeon = r
+                        .sort
+                        .and_then(|area| self.sources.dungeon_by_area.get(&area))
+                        .ok_or("quest giver's dungeon unavailable")?;
+                    Some(Loc {
+                        kind: *kind,
+                        id: *id,
+                        name: self.sources.entities.name(*kind, *id),
+                        ..self.inside_at(*dungeon, *kind, *id)
+                    })
+                } else {
+                    self.locate(*kind, *id, Some(&start.pos))
+                };
+                if let Some(loc) = location {
                     if *role == Role::Start {
                         givers.starts.push(loc);
                     } else {
