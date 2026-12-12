@@ -821,12 +821,18 @@ impl Simulator<'_> {
         if have >= min {
             return;
         }
+        if !self.params.may_grind_reputation(self.quest(stop.index)) {
+            s.time = f64::INFINITY;
+            return;
+        }
         let camps = self.model.reputation_camps.get(&faction).map_or(&[][..], Vec::as_slice);
         let best = (camps.iter().enumerate())
             .filter(|(_, c)| c.gain.cap >= min)
             .flat_map(|(i, c)| c.places.iter().map(move |p| (i, p)))
             .min_by(|a, b| s.pos.dist(&a.1.0).total_cmp(&s.pos.dist(&b.1.0)));
         let Some((i, &(near, zone))) = best else {
+            // A previously sufficient standing can drop while helping a rival faction.
+            s.time = f64::INFINITY;
             return;
         };
         let camp = &camps[i];

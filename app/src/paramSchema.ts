@@ -195,7 +195,7 @@ export const sections: Section[] = [
     expert: true,
     help: "Pour tester l'optimiseur : les valeurs par défaut sont les meilleures mesurées.",
     fields: [
-      { key: "allow_grind", kind: "bool", label: "Farm autorisé", help: "Sans farm, le guide va chercher plus de quêtes, quitte à être plus long. Il ne farme que s'il ne reste aucune quête." },
+      { key: "allow_grind", kind: "bool", label: "Farm autorisé", help: "Si cette option est désactivée, le guide ne farme l'XP qu'en dernier recours. Il ne farme la réputation que pour les quêtes obligatoires, y compris celles des zones forcées." },
       { key: "grind_weight", kind: "number", label: "Poids du farm", help: "1 = seul le temps total compte ; 1.5 (défaut) = presque pas de farm et guide le plus rapide mesuré ; plus haut = encore moins de farm, mais accepte des quêtes peu rentables (3 rallongeait le guide de 5 à 9h).", min: 1, max: 10, step: 0.5 },
       { key: "grind_cap", kind: "number", label: "Part maximale de farm par niveau", help: "XP de chaque niveau que le farm pur peut donner (100 % = sans limite). Au-delà, le guide préfère des quêtes, même moins rentables.", unit: "%", scale: 0.01, min: 0, max: 100, step: 5 },
       { key: "farm_cap", kind: "number", label: "Part maximale de farm en chemin par niveau", help: "XP de chaque niveau que les mobs tués en chemin peuvent donner, à part du farm pur (100 % = sans limite). Une fois atteinte, le guide ne tue plus les mobs croisés jusqu'au niveau suivant.", unit: "%", scale: 0.01, min: 0, max: 100, step: 5 },

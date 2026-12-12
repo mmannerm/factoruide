@@ -122,6 +122,21 @@ impl Availability<'_> {
         })
     }
 
+    /// Nearby pickups happen immediately. Only a planned stop can first earn missing reputation.
+    pub(crate) fn reputation_ready(&self, s: &State, q: &Quest, can_grind: bool) -> bool {
+        q.required_reputation.is_none_or(|(faction, min)| {
+            self.model
+                .followed_index(self.params, faction)
+                .is_some_and(|k| f64::from(s.reputation[k]) >= min)
+                || can_grind
+                    && self
+                        .model
+                        .reputation_camps
+                        .get(&faction)
+                        .is_some_and(|camps| camps.iter().any(|c| c.gain.cap >= min))
+        })
+    }
+
     pub(crate) fn can_accept(&self, s: &State, i: u32) -> bool {
         let q = self.quest_at(i);
         !q.log_only
@@ -130,6 +145,7 @@ impl Availability<'_> {
             && s.log < self.params.quest_log_size
             && self.prereqs_met(s, i)
             && !self.blocked(s, q)
+            && (self.explicit || self.replaying || self.reputation_ready(s, q, self.params.may_grind_reputation(q)))
             && q.reputation_below.is_none_or(|limit| {
                 self.model
                     .followed_index(self.params, limit.faction)

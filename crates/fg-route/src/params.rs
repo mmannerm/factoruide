@@ -362,8 +362,8 @@ pub struct Params {
     /// optional quest combat more than five levels below the character or at/beside the gray
     /// cutoff. Required chains, transport unlocks, dungeon objectives and explicit guide replays are exempt.
     pub keep_gray: bool,
-    /// Grinding allowed: when off, it weighs `NO_GRIND_WEIGHT` times its duration, so any quest
-    /// is taken first; the guide still grinds when no quest is left.
+    /// When off, XP grinding weighs `NO_GRIND_WEIGHT` times its duration and remains a last
+    /// resort. Only required quests (including forced zones) may trigger reputation grinding.
     pub allow_grind: bool,
     /// Same for flights (1 = only their time counts): higher values walk or reorder the route
     /// rather than take a flight that saves little time.
@@ -766,6 +766,13 @@ impl Params {
         } else {
             self.grind_weight.max(NO_GRIND_WEIGHT)
         }
+    }
+
+    /// Whether the character may kill creatures for the standing quest `q` asks for: grinding
+    /// off forbids it (killing for a reputation is grinding), unless the player asked for the
+    /// quest (class quests, must-haves, forced zones).
+    pub(crate) fn may_grind_reputation(&self, q: &crate::model::Quest) -> bool {
+        self.allow_grind || q.mandatory || q.required || q.zone_forced
     }
 
     /// Share of the crowd at quests of `level` (`crowd_by_level`), times `crowded`.
