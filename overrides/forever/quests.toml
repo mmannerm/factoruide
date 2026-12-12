@@ -180,3 +180,9 @@ turn_in_after = [93394]
 [[quest]]
 id = 1950
 interactions = [{ npc = 6626, text = "Target the chicken Plucky Johnson, use /beckon, then talk to him in human form to learn the secret phrase", conversation = true }]
+
+# The Rugged Traveler is on a hidden ledge inside Blackrock Depths.
+# https://warcraft.wiki.gg/wiki/Ever_After
+[[quest]]
+id = 82062
+inside_npc = 222530
