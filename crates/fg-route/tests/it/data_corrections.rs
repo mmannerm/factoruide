@@ -1477,3 +1477,66 @@ fn plucky_johnson_dialogue_survives_planning_editor_and_addon_export() {
         }
     }
 }
+
+#[test]
+fn ever_after_meets_the_traveler_inside_blackrock_depths() {
+    use fg_route::export::StepKind;
+    use fg_route::model::GuideObjective;
+    let conn = database_of("forever");
+    let ov = overrides(Edition::Forever);
+    let mut req = request(&json!([]));
+    req.race = "orc".into();
+    req.from_level = 52;
+    req.to_level = 60;
+    req.objectives = vec![GuideObjective::Quest(82062)];
+    req.start = Some(StartState {
+        name: "Tester".into(),
+        level: 52,
+        race: 2,
+        class: "WARRIOR".into(),
+        position: Some(job::MapPos {
+            map: 1428,
+            x: 27.54,
+            y: 33.9,
+        }),
+        ..StartState::default()
+    });
+    let ed = Editor::open(&conn, &ov, &req, None).unwrap();
+    let actions = [
+        RouteStep::Dungeon { dungeon: 1584 },
+        RouteStep::Accept { quest: 82062 },
+        RouteStep::TurnIn { quest: 82062 },
+    ];
+    let out = ed.save(&actions, vec![]).unwrap();
+    let steps = &out.route.steps;
+    let visits: Vec<_> = steps.iter().filter(|s| s.kind == StepKind::Dungeon).collect();
+    assert_eq!(visits.len(), 1);
+    assert_eq!(visits[0].target.as_ref().unwrap().id, 1584);
+    let meetings: Vec<_> = steps.iter().filter(|s| s.quest == Some(82062)).collect();
+    assert_eq!(meetings.len(), 2);
+    assert_eq!(meetings[0].kind, StepKind::Accept);
+    assert_eq!(meetings[1].kind, StepKind::TurnIn);
+    for step in meetings {
+        assert!(step.inside);
+        assert_eq!(step.zone.as_deref(), Some("Blackrock Depths"));
+        assert!(step.text.contains("Rugged Traveler"));
+    }
+    // A plan saved before this correction has only the two outdoor actions.
+    // Replaying it must automatically enter BRD before either one.
+    let migrated = ed.save(&actions[1..], vec![]).unwrap();
+    let ordered: Vec<_> = migrated
+        .route
+        .steps
+        .iter()
+        .filter(|s| s.kind == StepKind::Dungeon || s.quest == Some(82062))
+        .map(|s| (s.kind, s.inside))
+        .collect();
+    assert_eq!(
+        ordered,
+        [
+            (StepKind::Dungeon, false),
+            (StepKind::Accept, true),
+            (StepKind::TurnIn, true)
+        ]
+    );
+}
