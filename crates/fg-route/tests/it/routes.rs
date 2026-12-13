@@ -5430,6 +5430,11 @@ fn a_dungeon_is_run_from_the_minimum_level_of_its_must_have_quest() {
 
 /// Creatures whose kills give reputation 92 (+20 up to Friendly) and a quest asking for some.
 fn reputation_fixture(min: i64) -> Connection {
+    reputation_fixture_ranked(min, 0)
+}
+
+/// `reputation_fixture` with creatures of `rank` (1: elites).
+fn reputation_fixture_ranked(min: i64, rank: i64) -> Connection {
     Fixture::new(Edition::Classic)
         .file("classic_northshire")
         .toml(&format!(
@@ -5438,6 +5443,7 @@ fn reputation_fixture(min: i64) -> Connection {
 id = 90110
 name = "Rival Centaur"
 level = 4
+rank = {rank}
 at = [{{ zone = 12, x = 47.0, y = 36.0 }}, {{ zone = 12, x = 47.3, y = 36.2 }}, {{ zone = 12, x = 47.6, y = 36.4 }}]
 reputation = [{{ faction = 92, value = 20 }}]
 
@@ -5479,6 +5485,111 @@ fn a_quest_asking_for_more_reputation_than_kills_give_is_left_out() {
     let conn = reputation_fixture(9500);
     let p = prepare_in(&conn, "human", "warrior", 6, &[], None);
     assert!(quest(&p, 90111).is_none());
+}
+
+/// Grinding turned off: no kills for a standing either. A quest asking for one the character
+/// lacks is not taken (Argent Dawn's Armaments of Battle grinded to Exalted in a 55-60 guide).
+#[test]
+fn grinding_off_grinds_no_reputation() {
+    let conn = reputation_fixture(2500);
+    let p = prepare_in(&conn, "human", "warrior", 6, &["allow_grind=false"], None);
+    let Some(q) = quest(&p, 90111) else {
+        return;
+    };
+    let mut trace = Vec::new();
+    let done = planner(&p).simulate(&[Stop::quest(q, Kind::Accept)], Some(&mut trace));
+    assert!(done.is_none(), "taken without the standing");
+    assert!(!trace.iter().any(|t| matches!(t.event, Event::GrindReputation { .. })));
+}
+
+/// Elites (and rares, bosses) are no place to grind a standing: Shadow of Doom, an elite of an
+/// event, was killed 800 times for the Argent Dawn.
+#[test]
+fn elites_give_no_reputation_to_grind() {
+    let conn = reputation_fixture_ranked(2500, 1);
+    let p = prepare_in(&conn, "human", "warrior", 6, &[], None);
+    assert!(quest(&p, 90111).is_none());
+}
+
+/// A nearby turn-in must not take a quest before its reputation requirement is met.
+#[test]
+fn nearby_pickup_respects_reputation_when_grinding_is_off() {
+    let conn = reputation_fixture(2500);
+    let mut req = request("human", "warrior", 6, &["allow_grind=false", "camp_radius=10"]);
+    for required in [false, true] {
+        if required {
+            req.required_quests = vec![RequiredQuest::Id(90111)];
+        }
+        let p = job::prepare(&conn, &overrides(), &req, &|_| {}).unwrap();
+        // A Threat Within ends at Marshal McBride, who also offers Clan Errand.
+        let intro = quest(&p, 783).unwrap();
+        let accept = Stop::quest(quest(&p, 90111).unwrap(), Kind::Accept);
+        let route = [
+            Stop::quest(intro, Kind::Accept),
+            Stop::quest(intro, Kind::TurnIn),
+            accept,
+        ];
+        let mut trace = Vec::new();
+        let done = planner(&p).simulate(&route, Some(&mut trace));
+        assert_eq!(done.is_some(), required);
+        if required {
+            let grind = trace
+                .iter()
+                .position(|t| matches!(t.event, Event::GrindReputation { kills: 23, .. }))
+                .unwrap();
+            let pickup = trace
+                .iter()
+                .position(|t| matches!(t.event, Event::Stop { stop, .. } if stop == accept))
+                .unwrap();
+            assert!(grind < pickup);
+        }
+    }
+}
+
+/// A saved character who already qualifies needs no farming camp.
+#[test]
+fn saved_reputation_allows_pickup_without_a_common_camp() {
+    let conn = reputation_fixture_ranked(2500, 1);
+    let mut start = player("Test", 1, "warrior", 3);
+    start.reputation.push(job::Standing { id: 92, value: 2499 });
+    let p = prepare_in(&conn, "human", "warrior", 6, &[], Some(start.clone()));
+    assert!(quest(&p, 90111).is_none(), "one point short with only elites available");
+    start.reputation[0].value = 2500;
+    let p = prepare_in(
+        &conn,
+        "human",
+        "warrior",
+        6,
+        &["allow_grind=false"],
+        Some(start.clone()),
+    );
+    let accept = Stop::quest(
+        quest(&p, 90111).expect("already has the required reputation"),
+        Kind::Accept,
+    );
+    let mut trace = Vec::new();
+    assert!(planner(&p).simulate(&[accept], Some(&mut trace)).is_some());
+    assert!(!trace.iter().any(|t| matches!(t.event, Event::GrindReputation { .. })));
+
+    let mut mate = player("Mate", 1, "warrior", 3);
+    mate.reputation.push(job::Standing { id: 92, value: 2499 });
+    let group = PlanRequest {
+        start: Some(start.clone()),
+        mates: vec![mate],
+        ..request("human", "warrior", 6, &[])
+    };
+    let p = job::prepare(&conn, &overrides(), &group, &|_| {}).unwrap();
+    assert!(quest(&p, 90111).is_none(), "only the leader qualifies");
+
+    start.reputation.clear();
+    start.log.push(LogQuest {
+        id: job::QuestId(90111),
+        complete: true,
+        ..LogQuest::default()
+    });
+    let p = prepare_in(&conn, "human", "warrior", 6, &[], Some(start));
+    let turn_in = Stop::quest(quest(&p, 90111).expect("already in the quest log"), Kind::TurnIn);
+    assert!(planner(&p).simulate(&[turn_in], None).is_some());
 }
 
 /// Siding with one Desolace clan leaves out the quests asking for the other's standing; either

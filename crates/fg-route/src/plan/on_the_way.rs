@@ -366,6 +366,7 @@ impl Simulator<'_> {
                                 // An escort is walked at once, by its own stops.
                                 && !q.walked_escort()
                                 && self.availability().can_accept(s, i)
+                                && self.availability().reputation_ready(s, q, false)
                                 && !self.ix.blocks[iu].iter().any(|&y| {
                                     s.planned.flags[y as usize] & 1 != 0
                                         && !s.accepted[y as usize]

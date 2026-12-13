@@ -96,11 +96,19 @@ impl QuestBuilder<'_> {
             if self.params.rival_clan_chosen(faction) {
                 return Err("reputation with the other clan chosen");
             }
-            if !self
-                .sources
-                .reputation_reachable(faction, r.rep_min.unwrap_or(0) as f64)
-            {
-                return Err("needs a reputation no kill gives");
+            let min = r.rep_min.unwrap_or(0);
+            // A character already qualified or past pickup does not need a farming camp.
+            let already_eligible = self.starts.len() == self.profile.members().count()
+                && self.starts.iter().all(|s| {
+                    s.log.iter().any(|q| q.id.0 == r.id)
+                        || s.completed.iter().any(|q| q.0 == r.id)
+                        || s.reputation
+                            .iter()
+                            .find(|rep| rep.id == faction)
+                            .is_some_and(|rep| rep.value >= min)
+                });
+            if !already_eligible && !self.sources.reputation_reachable(faction, min as f64) {
+                return Err("needs reputation beyond available farming camps");
             }
         }
         Ok(())

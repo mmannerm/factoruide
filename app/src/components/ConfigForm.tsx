@@ -447,7 +447,7 @@ export function ConfigForm({ options, initial, startCharacter, defaultLocale, on
                 />
                 <Toggle
                   label={t("Farm autorisé")}
-                  help={t("Sans farm, le guide va chercher plus de quêtes, quitte à être plus long. Il ne farme que s'il ne reste aucune quête.")}
+                  help={t("Si cette option est désactivée, le guide ne farme l'XP qu'en dernier recours. Il ne farme la réputation que pour les quêtes obligatoires, y compris celles des zones forcées.")}
                   checked={params.allow_grind}
                   onChange={(v) => set("allow_grind", v)}
                 />

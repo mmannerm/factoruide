@@ -16,6 +16,7 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 
 ### Guides
 
+- With grinding off, only required quests can trigger reputation grinding. Guides no longer farm elites, rares or bosses for reputation.
 - Escorts are done in one go: the guide no longer leaves one for other quests and comes back to it later.
 - With elite quests disabled, lone elites are excluded by default; explicitly requested quests and required class quests keep theirs.
 
