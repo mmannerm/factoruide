@@ -1540,3 +1540,49 @@ fn ever_after_meets_the_traveler_inside_blackrock_depths() {
         ]
     );
 }
+
+#[test]
+fn forever_triage_keeps_patients_with_the_correct_faction_doctor() {
+    use fg_route::export::StepKind;
+    let conn = database_of("forever");
+    let ov = overrides(Edition::Forever);
+    for (race, race_id, quest, map, x, y) in [
+        ("troll", 8, 6622, 1417, 73.41, 36.89),
+        ("human", 1, 6624, 1445, 67.79, 49.06),
+    ] {
+        let mut req = request(&json!([quest]));
+        req.race = race.into();
+        req.from_level = 45;
+        req.to_level = 60;
+        req.professions = serde_json::from_value(json!([{"key":"first_aid", "target":300}])).unwrap();
+        req.start = Some(
+            serde_json::from_value(json!({
+                "name":"Tester", "race":race_id, "class":"WARRIOR", "level":45,
+                "position":{"map":map,"x":x,"y":y},
+                "professions":[{"line":129,"rank":225,"cap":225}]
+            }))
+            .unwrap(),
+        );
+        let ed = Editor::open(&conn, &ov, &req, None).unwrap();
+        let actions = [
+            RouteStep::Accept { quest },
+            RouteStep::Objective {
+                quest,
+                objective: 0,
+                farm: false,
+                spot: Some(0),
+            },
+            RouteStep::TurnIn { quest },
+        ];
+        let out = ed.save(&actions, vec![]).unwrap();
+        let steps: Vec<_> = out.route.steps.iter().filter(|s| s.quest == Some(quest)).collect();
+        assert_eq!(steps.len(), 3);
+        assert_eq!(steps[1].kind, StepKind::Objective);
+        assert!(steps[1].text.contains("15 Patients Saved!"));
+        for step in steps {
+            let pos = step.map.as_ref().unwrap();
+            assert_eq!(pos.ui_map, map);
+            assert!((pos.x - x).abs() < 1.0 && (pos.y - y).abs() < 1.0);
+        }
+    }
+}

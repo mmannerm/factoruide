@@ -186,3 +186,10 @@ interactions = [{ npc = 6626, text = "Target the chicken Plucky Johnson, use /be
 [[quest]]
 id = 82062
 inside_npc = 222530
+
+# The source repeats Theramore's Alliance trigger (#6624) for Horde Triage.
+# Horde patients are with Doctor Gregory Victor in Hammerfall.
+# https://questing.wiki/wow-forever/quests/6622/
+[[quest]]
+id = 6622
+objectives = [{ type = "trigger", text = "15 Patients Saved!", at = { zone = 45, x = 73.41, y = 36.89 }, seconds = 5.0 }]
