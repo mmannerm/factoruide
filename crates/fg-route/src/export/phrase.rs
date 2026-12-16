@@ -64,6 +64,12 @@ impl Phrase {
         }
     }
 
+    /// Generated guidance may change between exports. Legacy player notes use
+    /// objective.text, so the editor must be able to distinguish these.
+    pub(super) fn advisory(text: &str) -> Self {
+        Self::new("objective.advisory").arg("text", Arg::Text(text.to_owned()))
+    }
+
     #[must_use]
     pub fn arg(mut self, name: &str, value: Arg) -> Self {
         self.args.insert(name.to_owned(), value);
@@ -75,7 +81,7 @@ impl Phrase {
         let lang = Lang::of(&names.locale);
         // Objectives in English read as the game writes them (the database's text).
         if self.key.starts_with("objective.")
-            && (lang == Lang::En || self.key == "objective.text")
+            && (lang == Lang::En || matches!(self.key.as_str(), "objective.text" | "objective.advisory"))
             && let Some(Arg::Text(text)) = self.args.get("text")
         {
             return text.clone();

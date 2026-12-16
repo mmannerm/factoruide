@@ -1,6 +1,6 @@
 //! Forever's solo rogue jobs use capital mail, then an actual quest giver.
 use crate::common::{database_of, repo};
-use fg_route::export::{StepKind, to_lua};
+use fg_route::export::{StepKind, polestar, to_lua};
 use fg_route::job::{self, Editor, Overrides, PlanRequest, RouteStep};
 use fg_route::model::{GuideObjective, Names};
 use fg_route::xp::Edition;
@@ -23,6 +23,8 @@ fn rogue_jobs_read_mail_before_pickup_and_replay_the_solo_objectives() {
     let editor = Editor::open(&conn, &ov, &req, None).unwrap();
     let saved = editor.save(&out.plan, out.notes).unwrap();
     let steps = &saved.route.steps;
+    let pack = polestar::guide_lua("rogue", &saved.route);
+    assert!(!pack.contains("Right-click this step once read."));
     let mut previous = 0;
     for id in [78261, 78307, 78676, 78699, 80526] {
         let mail = steps
@@ -35,6 +37,13 @@ fn rogue_jobs_read_mail_before_pickup_and_replay_the_solo_objectives() {
             .unwrap();
         assert!(previous <= mail && mail < pickup, "mail out of order for {id}");
         assert!(matches!(steps[mail].zone_id, Some(1497 | 1637 | 1638)));
+        let mailbox = steps[mail].target.as_ref().unwrap().id;
+        let (letter, _) = steps[mail]
+            .text
+            .split_once(" Right-click this step once read.")
+            .unwrap();
+        let goal = pack.lines().find(|line| line.contains(letter)).unwrap();
+        assert!(goal.contains(&format!("t = \"interact\", object = {mailbox},")) && !goal.contains("quest = "));
         assert_eq!(
             steps[pickup].target.as_ref().unwrap().id,
             if id == 80526 { 6707 } else { 410369 }

@@ -1598,6 +1598,34 @@ do
 end
 print("alternative delivery abandonment ok")
 
+-- A rogue can read the mail and accept the job without marking the invitation by hand.
+do
+    FG.Routes["mail-test"] = {
+        race = 7,
+        class = 8,
+        faction = "Alliance",
+        fromLevel = 30,
+        toLevel = 60,
+        time = 1,
+        steps = {
+            { k = "objective", t = "Read the letter", q = 78676, slot = 0, e = "object", id = 32349, lvl = 30 },
+            { k = "accept", t = "Accept the job", q = 78676, e = "object", id = 410369, lvl = 30 },
+            { k = "objective", t = "Take the Eye", q = 78676, o = 1, slot = 1, e = "object", lvl = 30 },
+            { k = "turnin", t = "Return the Eye", q = 78676, lvl = 30 },
+        },
+    }
+    useRoute("mail-test")
+    assert(char.guide.step == 1, "read the invitation before pickup")
+    FG.Guide:ToggleSkip(1)
+    assert(char.guide.step == 2 and not char.guide.skippedQuests[78676], "mail mark leaves pickup pending")
+    FG.Guide:UndoLastMark()
+    onQuest[78676] = true
+    FG.Guide:Resync()
+    assert(char.guide.step == 3 and not char.guide.marks[1], "the active quest proves the letter was read")
+    onQuest[78676] = nil
+    useRoute("skip-test")
+end
+
 -- Marking one objective does not omit its quest or replay earlier travel. Undo revisits only
 -- the restored work, whether the marked row was current, ahead, behind, or the route's last.
 do

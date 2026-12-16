@@ -1,7 +1,7 @@
 //! What a quest asks: one objective per row, built by its kind (kill or talk to an NPC, use an
 //! object, get an item, explore an area), inside a dungeon, or won in battlegrounds.
 
-use super::builder::{QuestBuilder, Skip};
+use super::builder::{QuestBuilder, Skip, UNKNOWN_EXPLORATION};
 use super::entities::{alternatives, best_cluster};
 use super::givers::Givers;
 use super::sources::{
@@ -169,10 +169,17 @@ impl QuestBuilder<'_> {
         // already carrying the quest can still finish it on its next visit.
         if let Some(d) = givers.starts[0].inside
             && givers.starts.iter().chain(&givers.ends).all(|l| l.inside == Some(d))
-            && objs.iter().any(|o| o.dungeon_of().is_none())
-            && !self.in_log(r, false)
         {
-            return Err("requires a second dungeon visit");
+            let entrance = &self.sources.dungeons[usize::from(d)].entrance.pos;
+            for o in objs.iter_mut().filter(|o| o.dungeon_of().is_none()) {
+                // A scripted encounter between two meetings inside sometimes
+                // has only the entrance marker (Belnistrasz in Razorfen Downs).
+                if o.loc.kind == EntityKind::Area && o.loc.pos.dist(entrance) <= OUTSIDE_NEAR {
+                    o.loc = self.inside(usize::from(d));
+                } else if !self.in_log(r, false) {
+                    return Err("requires a second dungeon visit");
+                }
+            }
         }
         self.order(r.id, &mut objs);
         self.measure(r, &mut objs);
@@ -353,9 +360,15 @@ impl QuestBuilder<'_> {
             }
             // Not found where it can be got (from elites, a source unknown): left out, as an
             // item probably given along the quest.
-            // A component can be a stack (Grim Message needs 20 skulls for one pike).
-            let name = self.sources.entities.name(EntityKind::Item, item);
-            let count = count_for(&quest.requirements, &name).unwrap_or(1.0) as i64;
+            // A trigger can consume a stack (Grim Message). For item
+            // conversions the listed ingredient limit can instead be a cap
+            // (9,999,999 Silithid Goo), not a required count.
+            let count = if rows.iter().any(|r| r.0 == ObjectiveKind::Trigger) {
+                let name = self.sources.entities.name(EntityKind::Item, item);
+                count_for(&quest.requirements, &name).unwrap_or(1.0) as i64
+            } else {
+                1
+            };
             if let Ok(Some(mut o)) = self.objective(quest, (ObjectiveKind::Item, Some(item), None, None, Some(count))) {
                 o.lasts = self.sources.item_durations.get(&item).copied();
                 objs.push(o);
@@ -799,7 +812,7 @@ impl QuestBuilder<'_> {
                 })
             })
             .collect();
-        let (pos, zone, _) = best_cluster(&points, Some(&quest.anchor)).ok_or("exploration area unknown")?;
+        let (pos, zone, _) = best_cluster(&points, Some(&quest.anchor)).ok_or(UNKNOWN_EXPLORATION)?;
         let loc = Loc {
             pos,
             zone,

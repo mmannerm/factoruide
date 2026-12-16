@@ -45,6 +45,8 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 
 ### Addon
 
+- WoW Forever rogues skip the mailbox reminder when the quest is already in their log.
+
 - WoW Forever: guides and party updates recognize full names on clients that identify characters by ruleset.
 
 - WoW Forever characters sharing a first name now keep separate guides, progress and profiles by surname.

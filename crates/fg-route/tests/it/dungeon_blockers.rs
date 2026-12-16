@@ -204,3 +204,69 @@ fn aurius_moves_to_the_boss_room_only_after_the_medallion() {
     let lua = job::guides_lua(&conn, &ov, Edition::Forever, vec![(saved.route, 1, 1)]).unwrap();
     assert!(lua.contains("dying Aurius in the boss room"));
 }
+
+#[test]
+fn an_entrance_marker_for_an_inside_event_does_not_require_reentry() {
+    let conn = database_of("forever");
+    let out = job::plan(&conn, &overrides(), &request(40, &[3525]), &|_| {}).unwrap();
+    assert_eq!(
+        out.route.steps.iter().filter(|s| s.kind == StepKind::Dungeon).count(),
+        1
+    );
+    let mut idol = out.route.steps.iter().filter(|s| s.quest == Some(3525));
+    for kind in [StepKind::Accept, StepKind::Objective, StepKind::TurnIn] {
+        let step = idol.next().unwrap();
+        assert_eq!(step.kind, kind);
+        assert!(step.inside);
+    }
+}
+
+#[test]
+fn changing_dungeon_guidance_does_not_create_or_erase_player_notes() {
+    use fg_route::export::{Arg, Phrase};
+    let conn = database_of("forever");
+    let mut ov = overrides();
+    let req = held(4123);
+    let mut old = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+    let access = "Check the BRD shortcuts with the group.";
+    ov.dungeons.iter_mut().find(|d| d.area == 1584).unwrap().access = Some(access.into());
+    let mut editor = Editor::open(&conn, &ov, &req, None).unwrap();
+    let (plan, _) = editor.annotated_steps(&old).unwrap();
+    let saved = editor.save(&plan, vec![]).unwrap();
+    assert!(saved.manual.is_empty() && saved.route.steps.iter().all(|s| s.manual.is_empty()));
+    let entry = saved.route.steps.iter().find(|s| s.kind == StepKind::Dungeon).unwrap();
+    assert!(entry.text.contains(access) && !entry.text.contains("Shadowforge Key"));
+
+    // Earlier exports had no generated access or quest guidance, just a player note.
+    let entry = old
+        .route
+        .steps
+        .iter_mut()
+        .find(|s| s.kind == StepKind::Dungeon)
+        .unwrap();
+    entry.say.retain(|p| p.key != "objective.advisory");
+    let note = "Meet at the summoning stone.";
+    entry
+        .say
+        .push(Phrase::new("objective.text").arg("text", Arg::Text(note.into())));
+    let (plan, _) = editor.annotated_steps(&old).unwrap();
+    let saved = editor.save(&plan, vec![]).unwrap();
+    let entry = saved.route.steps.iter().find(|s| s.kind == StepKind::Dungeon).unwrap();
+    assert_eq!(entry.manual, [note]);
+    assert!(entry.text.contains(access));
+}
+
+#[test]
+fn scheduled_darkreaver_does_not_duplicate_the_optional_errand() {
+    let conn = database_of("forever");
+    let mut req = request(58, &[8258]);
+    req.class = "shaman".into();
+    let out = job::plan(&conn, &overrides(), &req, &|_| {}).unwrap();
+    let steps = &out.route.steps;
+    assert!(
+        steps
+            .iter()
+            .any(|s| s.quest == Some(8258) && s.kind == StepKind::Accept)
+    );
+    assert!(!steps.iter().any(|s| s.text.contains("Optional Shaman errand")));
+}

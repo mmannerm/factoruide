@@ -367,6 +367,15 @@ fn goals(step: &Step) -> Vec<Goal> {
                 .str("title", name_or(step.child_name.as_deref().unwrap_or(""), step))
                 .num("direct", true),
         ),
+        // A mailbox invitation comes before acceptance. Reading it cannot complete the quest.
+        StepKind::Objective
+            if step.objective.is_none()
+                && step.slot == Some(0)
+                && target.is_some_and(|t| t.kind == TargetKind::Object) =>
+        {
+            let text = step.text.replace(" Right-click this step once read.", "");
+            source(Goal::new("interact", Join::Alone)).str("text", text.trim())
+        }
         StepKind::Objective if step.quest.is_some() => objective(step, target, quest),
         StepKind::Bind | StepKind::Sell => match target {
             Some(t) if t.kind == TargetKind::Npc => Goal::new("talk", at)

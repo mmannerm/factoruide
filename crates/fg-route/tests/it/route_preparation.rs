@@ -145,3 +145,13 @@ fn cooking_milestones_do_not_bypass_a_required_artisan_unlock() {
         assert_eq!(replay.errors != 0, required, "{replay:?}");
     }
 }
+
+#[test]
+fn a_material_cap_is_not_a_collection_goal() {
+    let conn = database_of("forever");
+    let (ov, req) = setup("rogue", 1, &[]);
+    let p = job::prepare(&conn, &ov, &req, &|_| {}).unwrap();
+    let hive = &p.model.quests[p.model.index[&1126]];
+    let goo = hive.objectives.iter().find(|o| o.loc.id == 17345).unwrap();
+    assert_eq!(goo.count, 1.0);
+}

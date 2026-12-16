@@ -107,12 +107,15 @@ impl Editor {
                 continue;
             };
             used[j] = true;
-            // Older exports predate generated loot-source guidance. Compare their existing
-            // generated prefix without that new phrase; changed objectives still fail closed.
+            // Older exports predate generated source and preparation guidance. Compare
+            // the prefix they had, still refusing changes to their original instructions.
             let base_say: Vec<_> = base
                 .say
                 .iter()
-                .filter(|p| p.key != "objective.sources" || old.say.iter().any(|p| p.key == "objective.sources"))
+                .filter(|p| {
+                    !matches!(p.key.as_str(), "objective.sources" | "objective.advisory")
+                        || old.say.iter().any(|old| old.key == p.key)
+                })
                 .cloned()
                 .collect();
             let mut notes = old.manual.clone();

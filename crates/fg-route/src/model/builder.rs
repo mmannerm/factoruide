@@ -9,6 +9,7 @@ use std::collections::HashSet;
 
 /// Why a quest is left out (shown in the planning report).
 pub(super) type Skip = &'static str;
+pub(super) const UNKNOWN_EXPLORATION: Skip = "exploration area unknown";
 
 pub(super) struct QuestBuilder<'a> {
     pub(super) sources: &'a Sources,
@@ -63,7 +64,7 @@ impl<'a> QuestBuilder<'a> {
             Ok(objectives) => objectives,
             // Missing world data (e.g. an unknown exploration area) cannot block a
             // recorded turn-in. Never let this fallback manufacture a fresh pickup.
-            Err("exploration area unknown") if self.in_log(row, true) => {
+            Err(UNKNOWN_EXPLORATION) if self.in_log(row, true) => {
                 givers.log_only = true;
                 Vec::new()
             }

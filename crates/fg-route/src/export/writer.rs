@@ -68,7 +68,7 @@ pub(super) fn objective_phrase(o: &Objective) -> Phrase {
 
 impl StepWriter<'_> {
     /// The step of an event of the trace.
-    pub(super) fn step(&self, t: &Timed) -> Step {
+    pub(super) fn step(&self, t: &Timed, prep: Option<Phrase>) -> Step {
         let mut step = self.blank(t);
         let place = match &t.event {
             Event::Reward { .. } | Event::Farm { .. } => None,
@@ -178,6 +178,22 @@ impl StepWriter<'_> {
                 place
             }
         };
+        if let Some(note) = prep {
+            // If the first eligible line starts the trip, show the errand before departure.
+            if matches!(
+                step.kind,
+                StepKind::Fly
+                    | StepKind::Link
+                    | StepKind::Hearth
+                    | StepKind::Teleport
+                    | StepKind::DeathSkip
+                    | StepKind::Dungeon
+            ) {
+                step.say.insert(0, note);
+            } else {
+                step.say.push(note);
+            }
+        }
         Self::set_place(&mut step, place, self.planner.world);
         // In a dungeon (entering it, or a stop inside): a zone of its own, the dungeon.
         let dungeon = match &t.event {
@@ -895,8 +911,7 @@ impl StepWriter<'_> {
             .find(|def| def.area == dungeon.area)
             .and_then(|def| def.access.as_ref())
         {
-            step.say
-                .push(Phrase::new("objective.text").arg("text", Arg::Text(access.clone())));
+            step.say.push(Phrase::advisory(access));
         }
         // Only prepare for encounters on this route, including unfinished quests already
         // in the log. An unrelated visit or an outside turn-in needs no instructions.
@@ -910,8 +925,7 @@ impl StepWriter<'_> {
                     .any(|&s| s.is_quest() && s.index as usize == i && self.planner.places().usual_inside(s) == Some(d))
                 && shown.insert(note)
             {
-                step.say
-                    .push(Phrase::new("objective.text").arg("text", Arg::Text(note.clone())));
+                step.say.push(Phrase::advisory(note));
             }
         }
     }
@@ -1115,8 +1129,7 @@ impl StepWriter<'_> {
                     .filter(|o| o.id == q.id)
                     .find_map(|o| o.turnin_note.as_ref())
                 {
-                    step.say
-                        .push(Phrase::new("objective.text").arg("text", Arg::Text(note.clone())));
+                    step.say.push(Phrase::advisory(note));
                 }
                 self.patrol(step, loc);
             }

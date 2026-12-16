@@ -420,6 +420,8 @@ function IsDone(step, index)
         -- An item to buy: done once in the bags, the quest taken or not yet.
         if step.by and step.id and (FG.ItemCount(step.id) or 0) >= (step.c or 1) then return true end
         if not QuestLog.IsOnQuest(q) then return false end
+        -- An unnumbered mailbox invitation precedes acceptance. The log proves it was read.
+        if step.e == "object" and step.slot == 0 and not step.o then return true end
         if PreparationItem(step) then
             return state.marks[index or state.step] == "acquired"
                 or (FG.ItemCount(step.id) or 0) >= (step.c or 1)

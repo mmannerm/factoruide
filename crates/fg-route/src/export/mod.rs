@@ -148,8 +148,7 @@ pub(crate) fn build_annotated(
                 farmed_xp += xp;
             }
             _ => {
-                let mut step = writer.step(t);
-                step.say.extend(prep.remove(&n));
+                let mut step = writer.step(t, prep.remove(&n));
                 step.event = Some(n);
                 step.manual = manual.get(n).cloned().unwrap_or_default();
                 if farmed > 0 {
@@ -223,7 +222,12 @@ fn preparation(planner: &Planner<'_>, trace: &[Timed]) -> std::collections::Hash
         let Some(&q) = planner.model.index.get(&note.quest) else {
             continue;
         };
-        if planner.model.initial.accepted.contains(&q) || planner.model.initial.turned.contains(&q) {
+        if planner.model.initial.accepted.contains(&q)
+            || planner.model.initial.turned.contains(&q)
+            || trace
+                .iter()
+                .any(|t| matches!(t.event, Event::Stop { stop, .. } if stop.is_quest() && stop.index as usize == q))
+        {
             continue;
         }
         let Some(entry) = trace.iter().position(|t| match t.event {
@@ -240,10 +244,7 @@ fn preparation(planner: &Planner<'_>, trace: &[Timed]) -> std::collections::Hash
             .iter()
             .position(|t| t.level >= level && !matches!(t.event, Event::Farm { .. } | Event::Reward { .. }))
         {
-            prep.insert(
-                n,
-                Phrase::new("objective.text").arg("text", Arg::Text(note.text.clone())),
-            );
+            prep.insert(n, Phrase::advisory(&note.text));
         }
     }
     prep
@@ -271,8 +272,7 @@ pub(crate) fn event_steps(planner: &Planner<'_>, route: &[Stop], trace: &[Timed]
             if matches!(t.event, Event::Reward { .. } | Event::Farm { .. }) {
                 return None;
             }
-            let mut step = writer.step(t);
-            step.say.extend(prep.remove(&n));
+            let mut step = writer.step(t, prep.remove(&n));
             render_step(&mut step, names);
             step.event = Some(n);
             step.route_xp = Some(t.xp);
@@ -452,9 +452,11 @@ fn merge_inside(steps: &mut Vec<Step>, xps: &mut Vec<i64>) {
         xps.remove(k);
         let step = &mut steps[k];
         let mut texts: Vec<Arg> = Vec::new();
+        let mut advisories = Vec::new();
         for say in step.say.iter().chain(&next.say) {
             match (say.key.as_str(), say.args.get("text"), say.args.get("objectives")) {
                 ("objective.text", Some(text), _) => texts.push(text.clone()),
+                ("objective.advisory", _, _) => advisories.push(say.clone()),
                 ("dungeon.quest", _, Some(Arg::List(list))) => texts.extend(list.iter().cloned()),
                 _ => {}
             }
@@ -466,6 +468,7 @@ fn merge_inside(steps: &mut Vec<Step>, xps: &mut Vec<i64>) {
                 .arg("quest", quest)
                 .arg("objectives", Arg::List(texts)),
         ];
+        step.say.extend(advisories);
         (step.objective, step.slot) = (None, None);
         for (id, name) in next.mob_ids.iter().zip(&next.mobs) {
             if !step.mob_ids.contains(id) {
@@ -477,16 +480,15 @@ fn merge_inside(steps: &mut Vec<Step>, xps: &mut Vec<i64>) {
     }
     // One objective: said with its quest too ("Deviate Hides: Deviate Hide x20").
     for step in steps.iter_mut().filter(|s| s.kind == StepKind::Objective && s.inside) {
-        if let [say] = step.say.as_slice()
+        if let [say, rest @ ..] = step.say.as_mut_slice()
             && say.key == "objective.text"
+            && rest.iter().all(|p| p.key == "objective.advisory")
             && let Some(text) = say.args.get("text").cloned()
         {
             let quest = Arg::Quest(step.quest.unwrap_or(0), step.quest_name.clone().unwrap_or_default());
-            step.say = vec![
-                Phrase::new("dungeon.quest")
-                    .arg("quest", quest)
-                    .arg("objectives", Arg::List(vec![text])),
-            ];
+            *say = Phrase::new("dungeon.quest")
+                .arg("quest", quest)
+                .arg("objectives", Arg::List(vec![text]));
         }
     }
 }
