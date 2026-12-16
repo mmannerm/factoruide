@@ -155,3 +155,37 @@ fn a_material_cap_is_not_a_collection_goal() {
     let goo = hive.objectives.iter().find(|o| o.loc.id == 17345).unwrap();
     assert_eq!(goo.count, 1.0);
 }
+
+#[test]
+fn grim_message_can_wait_during_the_undercity_visit() {
+    let conn = database_of("forever");
+    let (ov, mut req) = setup("rogue", 38, &[]);
+    req.start = Some(
+        serde_json::from_value(json!({
+            "level":38,"position":{"map":1434,"x":32.0,"y":29.0},
+            "log":[{"id":97884,"complete":true}]
+        }))
+        .unwrap(),
+    );
+    let ed = Editor::open(&conn, &ov, &req, None).unwrap();
+    let steps = [
+        RouteStep::Accept { quest: 2932 },
+        RouteStep::TurnIn { quest: 97884 },
+        RouteStep::Objective {
+            quest: 2932,
+            objective: 0,
+            farm: false,
+            spot: None,
+        },
+        RouteStep::Objective {
+            quest: 2932,
+            objective: 1,
+            farm: false,
+            spot: None,
+        },
+        RouteStep::TurnIn { quest: 2932 },
+    ];
+    let report = ed.simulate(&steps, &Names::default());
+    assert_eq!(report.errors, 0, "{report:?}");
+    assert_eq!(report.steps.last().unwrap().status, "done");
+}

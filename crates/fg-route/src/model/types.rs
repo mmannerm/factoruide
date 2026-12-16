@@ -811,6 +811,8 @@ pub struct QuestOverride {
     pub pickup_text: Option<String>,
     /// Advice needed at the hand-in, before leaving for the next quest.
     pub turnin_note: Option<String>,
+    /// Some quests have the event flag but no NPC to escort after pickup.
+    pub escort: Option<bool>,
     /// Read this invitation at a friendly capital before visiting the actual giver.
     pub mail_before_pickup: Option<String>,
     /// This quest's NPC is inside its listed dungeon despite outdoor spawn records.

@@ -58,7 +58,14 @@ impl QuestBuilder<'_> {
             xp_observed: r.xp_observed,
             time_limit: r.time_limit.filter(|t| *t > 0).map(|t| t as f64),
             start_wait: r.start_wait.filter(|w| *w > 0.0).unwrap_or(0.0),
-            escort: r.flags.is_some_and(|f| f & 2 != 0),
+            escort: self
+                .profile
+                .quest_overrides
+                .iter()
+                .rev()
+                .filter(|q| q.id == r.id)
+                .find_map(|q| q.escort)
+                .unwrap_or_else(|| r.flags.is_some_and(|f| f & 2 != 0)),
             starts: givers.starts,
             ends: givers.ends,
             objectives,

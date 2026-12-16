@@ -241,6 +241,7 @@ pickup_text = "Check that your actual Cooking skill is at least 285 before accep
 # https://www.wowhead.com/classic/quest=2932/grim-message
 [[quest]]
 id = 2932
+escort = false # Carry the pike from Grom'gol to the Hinterlands. No escort starts here.
 events = [{ objective = 1, text = "Use Nimboya's Pike with 20 Witherbark Skulls, then plant the laden pike in a Witherbark village." }]
 
 # The Fathom Stone spawns Aquanis. A party member can trigger the encounter.
