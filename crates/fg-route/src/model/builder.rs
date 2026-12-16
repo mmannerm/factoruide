@@ -9,6 +9,7 @@ use std::collections::HashSet;
 
 /// Why a quest is left out (shown in the planning report).
 pub(super) type Skip = &'static str;
+pub(super) const UNKNOWN_EXPLORATION: Skip = "exploration area unknown";
 
 pub(super) struct QuestBuilder<'a> {
     pub(super) sources: &'a Sources,
@@ -58,9 +59,38 @@ impl<'a> QuestBuilder<'a> {
         }
         let skill = self.skill(row);
         self.check_rules(row, skill)?;
-        let givers = self.givers(row)?;
-        let objectives = self.objectives(row, &givers)?;
+        let mut givers = self.givers(row)?;
+        let objectives = match self.objectives(row, &givers) {
+            Ok(objectives) => objectives,
+            // Missing world data (e.g. an unknown exploration area) cannot block a
+            // recorded turn-in. Never let this fallback manufacture a fresh pickup.
+            Err(UNKNOWN_EXPLORATION) if self.in_log(row, true) => {
+                givers.log_only = true;
+                Vec::new()
+            }
+            Err(reason) => return Err(reason),
+        };
         Ok(Some(self.assemble(row, skill, givers, objectives)))
+    }
+
+    /// Every eligible member who still needs the quest already holds it. A recorded
+    /// completion is also needed when bypassing unknown objectives for a turn-in.
+    pub(super) fn in_log(&self, row: &QuestRow, complete: bool) -> bool {
+        let members = self.profile.members_of(row.races, row.classes);
+        let mut ready = false;
+        if self.starts.len() != self.profile.members().count() {
+            return false;
+        }
+        for (index, start) in self.starts.iter().enumerate() {
+            if members & (1 << index) == 0 || start.completed.iter().any(|q| q.0 == row.id) {
+                continue;
+            }
+            if !start.log.iter().any(|q| q.id.0 == row.id && (!complete || q.complete)) {
+                return false;
+            }
+            ready = true;
+        }
+        ready
     }
 
     /// Dungeon a giver, a mob or an object lives in.

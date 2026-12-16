@@ -43,3 +43,25 @@ area = 16554
 name = "Blackmaw Hold"
 entrance = { zone = 16, x = 38.7, y = 33.4 } # the furbolg tunnel; its portal lies deep inside (players' guides, unconfirmed)
 levels = [55, 60]
+
+# Party access, not a requirement to earn every key personally.
+# https://warcraft.wiki.gg/wiki/Instance_attunement_(Classic)
+[[dungeon]]
+area = 1584
+access = "For the locked shortcuts in Blackrock Depths, arrange a Shadowforge Key or a party member who can open the doors. Dark Iron Legacy awards the key."
+
+[[dungeon]]
+area = 1583
+access = "For Upper Blackrock Spire, arrange a party member with the Seal of Ascension. Horde players after Rend's head should pick up For The Horde! from Thrall before the Upper run."
+
+[[dungeon]]
+area = 2557
+access = "For Dire Maul North and West, arrange a Crescent Key or someone who can open the doors. Pusillin in the East wing drops the key."
+
+[[dungeon]]
+area = 2057
+access = "Arrange a Skeleton Key or someone who can open Scholomance before the group enters."
+# https://www.wowhead.com/forever/quest=7667/material-assistance
+[dungeon.prepare]
+quest = 8258
+text = "Optional Shaman errand before travelling to Scholomance. At level 58, bring 1 Azerothian Diamond and 1 Pristine Black Diamond to Sagorne in Orgrimmar for Material Assistance if still needed. Take The Darkreaver Menace and the Divination Scryer. Use it in the Great Ossuary basement, defeat Darkreaver and return his head to Sagorne. Allow extra time if this is outside your route."

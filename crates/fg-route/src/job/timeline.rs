@@ -921,13 +921,16 @@ impl<'r> Replay<'r> {
                         push(out, e.time - t, &mut t, [0.0, 0.0, 1.0, 0.0], None);
                     }
                 }
-                Event::Train { .. } | Event::ProfTrain { .. } | Event::Sell { .. } => {
+                Event::Train { .. } | Event::ProfTrain { .. } | Event::Sell { .. } | Event::Mail { .. } => {
                     let (p, train) = match e.event {
                         Event::Train { trainer, .. } => (model.trainers[trainer].pos, d(|b| b.training)),
                         Event::ProfTrain { trainer, .. } => {
                             (model.profession_trainers[trainer].loc.pos, d(|b| b.training))
                         }
                         Event::Sell { vendor } => (model.vendors[vendor].pos, d(|b| b.overhead)),
+                        Event::Mail { quest, mailbox } => {
+                            (model.quests[quest as usize].mailboxes[mailbox].pos, d(|b| b.overhead))
+                        }
                         _ => unreachable!(),
                     };
                     let train = train.min(e.time - t);

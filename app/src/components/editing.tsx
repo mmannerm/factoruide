@@ -60,6 +60,7 @@ export const REASONS: Record<string, string> = {
 export const KINDS: Record<RouteStep["kind"], { css: string; label: string }> = {
   accept: { css: "accept", label: "Prendre" },
   objective: { css: "objective", label: "Faire" },
+  mail: { css: "objective", label: "Faire" },
   turn_in: { css: "turnin", label: "Rendre" },
   flight_master: { css: "flight_master", label: "Point de vol" },
   bind: { css: "bind", label: "Auberge" },
@@ -96,6 +97,7 @@ export function useNames(catalog: EditCatalog | undefined) {
     const node = (id: number) => nodes.get(id)?.name ?? `#${id}`;
     const label = (s: RouteStep, t: (fr: string, vars?: Record<string, string | number>) => string): string => {
       switch (s.kind) {
+        case "mail":
         case "accept":
           return quest(s.quest);
         case "objective":

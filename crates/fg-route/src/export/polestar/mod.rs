@@ -367,6 +367,15 @@ fn goals(step: &Step) -> Vec<Goal> {
                 .str("title", name_or(step.child_name.as_deref().unwrap_or(""), step))
                 .num("direct", true),
         ),
+        // A mailbox invitation comes before acceptance. Reading it cannot complete the quest.
+        StepKind::Objective
+            if step.objective.is_none()
+                && step.slot == Some(0)
+                && target.is_some_and(|t| t.kind == TargetKind::Object) =>
+        {
+            let text = step.text.replace(" Right-click this step once read.", "");
+            source(Goal::new("interact", Join::Alone)).str("text", text.trim())
+        }
         StepKind::Objective if step.quest.is_some() => objective(step, target, quest),
         StepKind::Bind | StepKind::Sell => match target {
             Some(t) if t.kind == TargetKind::Npc => Goal::new("talk", at)
@@ -442,6 +451,18 @@ fn goals(step: &Step) -> Vec<Goal> {
             .filter(|t| matches!(t.kind, TargetKind::Npc | TargetKind::Object))
             .map(|t| t.name.clone())
             .or_else(|| step.zone.clone());
+    }
+    // Flight and hearth goals carry a destination but no instruction text.
+    // Keep preparation that must be read before taking the trip.
+    if matches!(goal.join, Join::Before)
+        && !has_text(&goal)
+        && let Some(Arg::Text(text)) = step
+            .say
+            .iter()
+            .find(|phrase| phrase.key == "objective.advisory")
+            .and_then(|phrase| phrase.args.get("text"))
+    {
+        return vec![Goal::new("note", Join::Before).str("text", text), goal];
     }
     vec![goal]
 }
@@ -799,6 +820,17 @@ mod tests {
         assert!(steps[1][0].contains("oi = 1"));
         // The turn-in and the next quest at the same NPC.
         assert!(steps[2][0].contains("t = \"turnin\"") && steps[2][1].contains("t = \"accept\", quest = 3361"));
+    }
+
+    #[test]
+    fn preparation_precedes_a_trip_without_instruction_text() {
+        let mut trip = step(json!({"kind":"hearth","zone":"Undercity","text":"Return to Undercity"}));
+        trip.say
+            .push(crate::export::Phrase::advisory("Bring the Divination Scryer"));
+        let end = step(json!({"kind":"turnin","quest":1,"quest_name":"Errand","text":"Turn in"}));
+        let plan = steps(&guide("g", &route(&[trip, end], "enUS")));
+        assert!(plan[0][0].contains(r#"t = "note", text = "Bring the Divination Scryer""#));
+        assert!(plan[0][1].contains(r#"t = "hearth""#));
     }
 
     #[test]

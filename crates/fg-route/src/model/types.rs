@@ -585,6 +585,8 @@ pub struct Quest {
     pub pre_all: Vec<i64>,
     /// Completed quests required to reach the turn-in NPC, not to accept the quest.
     pub turn_in_after: Vec<i64>,
+    /// Encounters that must precede this pickup if their quests are in the log.
+    pub after_dungeon_objectives: Vec<i64>,
     /// Only the imported log establishes pickup; no supported acquisition is known.
     pub log_only: bool,
     pub pre_any: Vec<i64>,
@@ -596,6 +598,8 @@ pub struct Quest {
     /// each scout's update asks for).
     pub pre_held: Vec<i64>,
     pub breadcrumb_for: Option<i64>,
+    /// Capital mailboxes for an invitation needed before visiting the giver.
+    pub mailboxes: Vec<Loc>,
     /// Work to get the item that starts the quest (kills at mob level, object uses).
     pub start_kills: f64,
     pub start_mob_level: f64,
@@ -606,7 +610,7 @@ pub struct Quest {
     /// and its spawns (the guide's other places to look for it).
     pub start_mob: Option<(i64, String)>,
     pub start_spots: Option<Spots>,
-    /// The dungeon whose boss drops the item that starts the quest: accepted during the run.
+    /// The dungeon where this quest must be taken, from its giver or a dropped item.
     pub start_dungeon: Option<usize>,
     /// The item its giver offers it for (a book for the library): its accept is looting the
     /// item, taken and turned in together at the giver.
@@ -803,8 +807,18 @@ pub struct SpellLevel {
 /// Quest corrections, applied over the bundled database.
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct QuestOverride {
+    /// What to do at the pickup when the ordinary accept or loot instruction is misleading.
+    pub pickup_text: Option<String>,
+    /// Advice needed at the hand-in, before leaving for the next quest.
+    pub turnin_note: Option<String>,
+    /// Some quests have the event flag but no NPC to escort after pickup.
+    pub escort: Option<bool>,
+    /// Read this invitation at a friendly capital before visiting the actual giver.
+    pub mail_before_pickup: Option<String>,
     /// This quest's NPC is inside its listed dungeon despite outdoor spawn records.
     pub inside_npc: Option<i64>,
+    /// The giver appears at this dungeon boss for the quest, away from their usual post.
+    pub giver_at_boss: Option<i64>,
     pub id: i64,
     /// Verified race eligibility replacing the bundled mask; 0 means all races.
     pub races_mask: Option<i64>,
@@ -816,9 +830,25 @@ pub struct QuestOverride {
     pub reputation_below: Option<ReputationCeiling>,
     /// An item that starts the quest; its existing loot sources still apply.
     pub start_item: Option<i64>,
+    /// NPCs who actually offer the quest or hand out its starter in dialogue.
+    pub start_npc: Option<Vec<i64>>,
+    /// Object actually offering the quest, replacing listed starts.
+    pub start_object: Option<i64>,
+    /// Buy the single required item from this vendor before visiting the quest giver.
+    pub buy_before_pickup: Option<i64>,
+    /// Purchase these objectives from a vendor or auction instead of incidental drops.
+    pub buy_items: Option<Vec<i64>>,
+    /// Steal the item from this NPC, preserving the faction's reputation.
+    pub pickpocket: Option<i64>,
     pub pre_all: Option<Vec<i64>>,
+    /// Wait for a skill unlock if it is a required goal of this guide.
+    pub after_if_required: Option<i64>,
     /// NPC access requirements checked even for already-accepted, ready quests.
     pub turn_in_after: Option<Vec<i64>>,
+    /// Quest-specific group preparation shown on the dungeon entrance step.
+    pub dungeon_prep: Option<String>,
+    /// Wait for the objectives of these active quests, without requiring their turn-in.
+    pub after_dungeon_objectives: Option<Vec<i64>>,
     /// A verified quest may use an imported log when its pickup data is missing.
     pub allow_log_only: Option<bool>,
     pub pre_any: Option<Vec<i64>>,
@@ -849,6 +879,9 @@ pub struct ReputationCeiling {
 pub struct QuestEvent {
     /// One-based source objective slot.
     pub objective: u8,
+    /// This action consumes the preparatory items even when it awards an item.
+    #[serde(default)]
+    pub after_sources: bool,
     pub at: Option<crate::world::ZonePoint>,
     pub text: String,
     /// Estimated event setup/capture time, in addition to retained combat and uses.
@@ -1027,6 +1060,10 @@ pub struct ObjectiveOrder {
 /// Per-dungeon settings from `overrides/dungeons.toml`.
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 pub struct DungeonDef {
+    /// Access arrangements for the party.
+    pub access: Option<String>,
+    /// A class quest to prepare in advance, if it is available to this character.
+    pub prepare: Option<DungeonPreparation>,
     pub area: i64,
     pub name: Option<String>,
     pub entrance: Option<crate::world::ZonePoint>,
@@ -1035,6 +1072,12 @@ pub struct DungeonDef {
     pub levels: Option<[i64; 2]>,
     pub minutes: Option<f64>,
     pub kills: Option<f64>,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct DungeonPreparation {
+    pub quest: i64,
+    pub text: String,
 }
 
 /// A 5-man dungeon run: its objectives are completed in one go with a group.

@@ -4,7 +4,7 @@
 use super::builder::{QuestBuilder, Skip};
 use super::entities::{alternatives, best_cluster};
 use super::objectives::QuestContext;
-use super::sources::{SourceKind, count_for};
+use super::sources::{LinkKind, SourceKind, count_for};
 use super::types::{EntityKind, Loc, Objective, Spots};
 use crate::world::Pos;
 
@@ -46,11 +46,65 @@ impl QuestBuilder<'_> {
         target: i64,
         text: Option<String>,
         amount: Option<f64>,
+        buy: bool,
     ) -> Result<Option<Objective>, Skip> {
-        let in_given_bag =
-            |bag: i64| (self.sources.item_origins.get(&target)).is_some_and(|o| o.contains(&(SourceKind::Item, bag)));
-        if target != UNSTABLE_MOTE && quest.row.source_item.is_some_and(|s| s == target || in_given_bag(s)) {
-            return Ok(None); // given when accepting, or in the bag given then (Call of Fire's satchel)
+        let name = self.sources.entities.name(EntityKind::Item, target);
+        let at = |pos, zone| Loc {
+            pos,
+            zone,
+            kind: EntityKind::Item,
+            id: target,
+            name: name.clone(),
+            inside: None,
+            floor: None,
+        };
+        if target != UNSTABLE_MOTE
+            && let Some(bag) = quest.row.source_item
+        {
+            if bag == target {
+                return Ok(None);
+            }
+            if self
+                .sources
+                .item_origins
+                .get(&target)
+                .is_some_and(|o| o.contains(&(SourceKind::Item, bag)))
+            {
+                // A supplied container needs opening once, at the marked event slot.
+                // Its other contents are obtained at the same time.
+                let opens = self
+                    .profile
+                    .quest_overrides
+                    .iter()
+                    .filter(|q| q.id == quest.row.id)
+                    .flat_map(|q| q.events.iter().flatten())
+                    .filter_map(|e| e.objective.checked_sub(1))
+                    .any(|slot| {
+                        self.sources
+                            .objectives
+                            .get(&quest.row.id)
+                            .and_then(|rows| rows.get(usize::from(slot)))
+                            .is_some_and(|row| row.1 == Some(target))
+                    });
+                if !opens {
+                    return Ok(None);
+                }
+                let here = self
+                    .starts
+                    .iter()
+                    .find(|s| s.log.iter().any(|q| q.id.0 == quest.row.id))
+                    .and_then(|s| s.position)
+                    .and_then(|p| {
+                        let zone = self.world.zone_of_ui_map(p.map)?;
+                        Some((self.world.to_world(zone, p.x, p.y)?, zone))
+                    });
+                let (pos, zone) = here.unwrap_or((quest.anchor, quest.zone));
+                return Ok(Some(Objective {
+                    uses: 1.0,
+                    unopposed: true,
+                    ..Objective::plain(at(pos, zone), name.clone(), 0.0)
+                }));
+            }
         }
         // A warlock makes its Soul Shards by draining the creatures it kills (the sources only
         // know a vendor of Outland).
@@ -60,10 +114,40 @@ impl QuestBuilder<'_> {
         if target != UNSTABLE_MOTE && self.bag_quest(quest.row.id, target).is_some() {
             return Ok(None); // in the bag another quest gives, held in the log (`Quest::pre_held`)
         }
-        let name = self.sources.entities.name(EntityKind::Item, target);
         let count =
             amount.unwrap_or_else(|| count_for(&quest.requirements, &name).unwrap_or(self.params.default_item_count));
+        if let Some(npc) = self
+            .profile
+            .quest_overrides
+            .iter()
+            .rev()
+            .filter(|q| q.id == quest.row.id)
+            .find_map(|q| q.pickpocket)
+            && self
+                .sources
+                .item_origins
+                .get(&target)
+                .is_some_and(|o| o.contains(&(SourceKind::Npc, npc)))
+        {
+            let points = self.sources.entities.points(self.world, EntityKind::Npc, npc);
+            let (pos, zone, _) = best_cluster(&points, Some(&quest.anchor)).ok_or("pickpocket target unreachable")?;
+            let who = self.sources.entities.name(EntityKind::Npc, npc);
+            let action = format!("Pickpocket {who} in stealth for {name}. Try another if needed. Avoid killing them.");
+            return Ok(Some(Objective {
+                count,
+                uses: count,
+                mobs: vec![(npc, who)],
+                spots: Spots::new(&points, &pos),
+                ..Objective::plain(at(pos, zone), action, 0.0)
+            }));
+        }
         let places = self.item_places(quest, target, count);
+        if buy && places.vendors.is_empty() {
+            return Err("quest purchase vendor unavailable");
+        }
+        if let Some(handed) = self.handed_by(quest, target, &places) {
+            return Ok(Some(handed));
+        }
         let text = if target == UNSTABLE_MOTE {
             let tool = quest.row.source_item.map_or_else(
                 || "your Elemental Attractor or Arcane Censer".into(),
@@ -75,15 +159,6 @@ impl QuestBuilder<'_> {
         } else {
             text.unwrap_or_else(|| format!("{name} x{count}"))
         };
-        let at = |pos, zone| Loc {
-            pos,
-            zone,
-            kind: EntityKind::Item,
-            id: target,
-            name: name.clone(),
-            inside: None,
-            floor: None,
-        };
         // Objects giving it only now and then (random containers): bought instead when sold.
         let object_chance = places
             .sources
@@ -91,7 +166,7 @@ impl QuestBuilder<'_> {
             .filter(|(t, id)| *t == SourceKind::Object && self.has_points(EntityKind::Object, *id))
             .map(|(_, id)| self.sources.drop_chance.get(&(target, *id)).copied().unwrap_or(1.0))
             .fold(0.0, f64::max);
-        let objects = if object_chance < 0.5 && !places.vendors.is_empty() {
+        let objects = if (buy || object_chance < 0.5) && !places.vendors.is_empty() {
             &[][..]
         } else {
             &places.objects[..]
@@ -183,8 +258,6 @@ impl QuestBuilder<'_> {
                 .collect(),
                 ..first
             }
-        } else if let Some(handed) = self.handed_by(quest.row.id, target, &places) {
-            handed
         } else if target != UNSTABLE_MOTE
             && (self.params.auction_items.contains(&target)
                 || self.params.auction_house && !self.sources.entities.not_sold.contains(&target))
@@ -224,22 +297,37 @@ impl QuestBuilder<'_> {
         Ok(Some(objective))
     }
 
-    /// An item nothing gives but the turn-in of other quests: got there, for no work, once one
-    /// of them is turned in (`Objective::handed_by`).
-    fn handed_by(&self, quest: i64, item: i64, places: &ItemPlaces) -> Option<Objective> {
-        // Questie lists the NPC who hands the quest reward as its source: not one to kill.
-        let entities = &self.sources.entities;
-        if !(places.sources.iter()).all(|(t, id)| *t == SourceKind::Npc && entities.friendly.contains(id)) {
-            return None;
-        }
-        let givers: Vec<i64> = self
+    /// A reward picked up when another quest is turned in, at no extra cost.
+    fn handed_by(&self, quest: &QuestContext<'_>, item: i64, places: &ItemPlaces) -> Option<Objective> {
+        let mut givers: Vec<_> = self
             .sources
             .reward_of
             .get(&item)?
             .iter()
             .copied()
-            .filter(|g| *g != quest)
+            .filter(|&id| id != quest.row.id)
             .collect();
+        // Friendly NPCs listed as item sources just hand over the reward. When an
+        // item also drops, prefer only an explicit trade while it is still needed.
+        let friendly = &self.sources.entities.friendly;
+        if !places
+            .sources
+            .iter()
+            .all(|(t, id)| *t == SourceKind::Npc && friendly.contains(id))
+        {
+            if self.in_log(quest.row, true) {
+                return None;
+            }
+            let children = self.links(quest.row.id, LinkKind::Child);
+            givers.retain(|id| {
+                children.contains(id)
+                    && self
+                        .profile
+                        .quest_overrides
+                        .iter()
+                        .any(|q| q.id == *id && q.buy_before_pickup.is_some())
+            });
+        }
         let name = self.sources.entities.name(EntityKind::Item, item);
         let at = givers.iter().find_map(|g| self.ender(*g))?;
         Some(Objective {

@@ -213,6 +213,7 @@ pub(super) const TEMPLATES: &[(&str, [&str; 9])] = &[
             "在標記位置擊殺並拾取{mobs}的戰利品",
         ],
     ),
+    ("objective.advisory", ["{text}"; 9]),
     (
         "objective.text",
         [

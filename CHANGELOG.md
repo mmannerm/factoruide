@@ -16,6 +16,10 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 
 ### Guides
 
+- Forever guides show rogue letters, quest item trades and dungeon preparation in order, with outdoor work kept outside the instance.
+- Classic, TBC and Forever guides account for outdoor dungeon errands. Saved routes that rely on a second visit or unavailable elite fights may need replanning.
+- Completed quests can still be handed in when their exploration spot is unknown.
+- Guides check earlier visits for pickup detours and nearby dungeon hand-ins, and can collect stacks closer to their turn-in.
 - With grinding off, only required quests can trigger reputation grinding. Guides no longer farm elites, rares or bosses for reputation.
 - Escorts are done in one go: the guide no longer leaves one for other quests and comes back to it later.
 - With elite quests disabled, lone elites are excluded by default; explicitly requested quests and required class quests keep theirs.
@@ -40,6 +44,8 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 - Objective guides honor explicit quest completion windows and include the prerequisites and dungeons of individually selected quests. Choosing Shipping Label adds the crate purchase and filling steps when needed.
 
 ### Addon
+
+- WoW Forever rogues skip the mailbox reminder when the quest is already in their log.
 
 - WoW Forever: guides and party updates recognize full names on clients that identify characters by ruleset.
 

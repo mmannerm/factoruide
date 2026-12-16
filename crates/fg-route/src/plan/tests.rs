@@ -1973,6 +1973,49 @@ fn a_return_to_a_place_is_merged_into_the_visit_before() {
 }
 
 #[test]
+fn an_isolated_pickup_can_join_an_earlier_visit_after_a_long_trip() {
+    use crate::testing::{Q, Scenario};
+    // The outposts are far apart and the town is off the road between them.
+    let mut scenario = Scenario::new().levels(1, 10);
+    let mut route = Vec::new();
+    for i in 0..16 {
+        let x = if i % 2 == 0 { 5.0 } else { 95.0 };
+        let (gx, gy) = if i == 0 || i == 15 { (50.0, 5.0) } else { (x, 95.0) };
+        scenario = scenario.quest(
+            Q::new(i + 1, "Errand")
+                .level(1)
+                .xp(10)
+                .giver(1, gx, gy)
+                .turn_in_at(1, x, 95.0)
+                .after(if (1..15).contains(&i) {
+                    std::slice::from_ref(&i)
+                } else {
+                    &[]
+                }),
+        );
+        route.extend([Stop::quest(i as u32, Kind::Accept), Stop::quest(i as u32, Kind::TurnIn)]);
+    }
+    let p = scenario.build();
+    let planner = planner(&p);
+    let (merged, cost) = planner.merge_visits(&route).expect("avoided the detour");
+    assert_eq!(merged[1], Stop::quest(15, Kind::Accept));
+    assert!(cost < planner.simulate(&route, None).unwrap());
+}
+
+#[test]
+fn a_nearby_stack_can_wait_until_the_return_to_town() {
+    let mut p = town_and_boars((50.0, 4.0), (50.0, 50.0));
+    let ribs = &mut p.model.quests[0].objectives[0];
+    ribs.loc.kind = crate::model::EntityKind::Item;
+    ribs.count = 6.0;
+    let planner = planner(&p);
+    let route = ribs_then_tools();
+    let (tidied, cost) = planner.tidy(&route).expect("get the stack on the return");
+    assert_eq!(tidied[2], route[1]);
+    assert!(cost <= planner.simulate(&route, None).unwrap());
+}
+
+#[test]
 fn timed_deliveries_defer_automatic_farming() {
     use super::Event;
     use crate::testing::{At, Obj, Q, Scenario};

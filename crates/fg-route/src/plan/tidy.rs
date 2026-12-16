@@ -29,11 +29,51 @@ impl Planner<'_> {
                 continue;
             }
             let at = run.states[j + 1].pos;
+            // Pick up a stack near its hand-in (e.g. Giant Eggs near Dirge) on
+            // the return rather than carrying it for levels, if replay costs no more.
+            if route[j].kind == Kind::TurnIn
+                && let Some(i) = (0..j - 1).rev().find(|&i| {
+                    let Kind::Objective(k) = route[i].kind else {
+                        return false;
+                    };
+                    if route[i].index != route[j].index {
+                        return false;
+                    }
+                    let obj = &self.quest(route[i].index).objectives[k as usize];
+                    obj.loc.kind == crate::model::EntityKind::Item
+                        && obj.count > 1.0
+                        && run.states[i + 1].pos.dist(&at) <= VISIT_RADIUS
+                        && (i + 2..=j).any(|m| run.states[m].pos.dist(&at) > VISIT_RADIUS)
+                })
+            {
+                let mut candidate = route.clone();
+                candidate[i..j].rotate_left(1);
+                if let Some((cost, _)) = self.evaluate_within(&run, &candidate, i, j, true, None)
+                    && cost <= run.total
+                    && let Some(new) = self.replace_run(&mut run, &route, &candidate)
+                {
+                    (route, run, moved) = (candidate, new, true);
+                    j += 1;
+                    continue;
+                }
+            }
             let here = |k: usize| run.states[k].pos.dist(&at) <= radius;
             let mut found = None;
-            for i in j.saturating_sub(BACK).max(1)..j {
+            // A hand-in by the entrance (Lothos outside BRD) can otherwise wait
+            // until another dungeon brings us back to the mountain levels later.
+            let exit = (route[j].kind == Kind::TurnIn && run.states[j + 1].inside.is_none())
+                .then(|| self.quest(route[j].index).dungeon())
+                .flatten()
+                .and_then(|d| {
+                    (1..j).find(|&i| {
+                        run.states[i].inside.map(usize::from) == Some(d)
+                            && run.states[i + 1].inside != run.states[i].inside
+                            && run.states[i].pos.dist(&at) <= VISIT_RADIUS
+                    })
+                });
+            for i in exit.into_iter().chain(j.saturating_sub(BACK).max(1)..j) {
                 // Standing there before stop `i`, and going elsewhere before stop `j`.
-                if !here(i) || (i + 1..=j).all(here) {
+                if Some(i) != exit && (!here(i) || (i + 1..=j).all(here)) {
                     continue;
                 }
                 let mut candidate = route.clone();
@@ -86,7 +126,15 @@ impl Planner<'_> {
             }
             let Some(&(a, b)) = visits.get(v) else { break };
             // Not into the visit right before: that is moving nothing.
-            let found = (v.saturating_sub(VISITS_BACK)..v.saturating_sub(1)).find_map(|w| {
+            // For a detour just to take quests, also try the last visit farther
+            // back (e.g. Grom'gol before the zeppelin). Replay checks log space,
+            // prerequisites and level limits before we keep the move.
+            let recent = v.saturating_sub(VISITS_BACK);
+            let earlier = (0..recent)
+                .rev()
+                .filter(|&w| pos(visits[w].0).dist(&pos(a)) <= VISIT_RADIUS)
+                .take(usize::from(route[a..=b].iter().all(|s| s.kind == Kind::Accept)));
+            let found = (recent..v.saturating_sub(1)).chain(earlier).find_map(|w| {
                 let (c, d) = visits[w];
                 if pos(c).dist(&pos(a)) > VISIT_RADIUS {
                     return None;

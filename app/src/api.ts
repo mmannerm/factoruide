@@ -970,6 +970,7 @@ export type RouteStep = { manual?: string[] } & (
   | { kind: "profession"; line: number; trainer: number; ranks: number }
   /** Sell the bags' loot at a vendor (NPC ID). */
   | { kind: "sell"; vendor: number }
+  | { kind: "mail"; quest: number; mailbox: number }
   | { kind: "abandon"; quest: number }
   /** Kill mobs of the character's level where it stands: a number, or up to a level. */
   | { kind: "grind"; mobs: number }

@@ -108,6 +108,7 @@ pub(crate) fn build_annotated(
         route,
         background: planner.background_objectives(route),
     };
+    let mut prep = preparation(planner, trace);
     let mut steps = Vec::new();
     // XP the route has after each step (in its level).
     let mut xps = Vec::new();
@@ -147,7 +148,7 @@ pub(crate) fn build_annotated(
                 farmed_xp += xp;
             }
             _ => {
-                let mut step = writer.step(t);
+                let mut step = writer.step(t, prep.remove(&n));
                 step.event = Some(n);
                 step.manual = manual.get(n).cloned().unwrap_or_default();
                 if farmed > 0 {
@@ -212,6 +213,43 @@ pub(crate) fn build_annotated(
     route_of(planner, profile, route, (total, breakdown), checkpoints, steps)
 }
 
+/// Remind a player of an optional class errand when it becomes available, before
+/// travelling to the instance. A quest already in the log needs no pickup trip.
+fn preparation(planner: &Planner<'_>, trace: &[Timed]) -> std::collections::HashMap<usize, Phrase> {
+    let mut prep = std::collections::HashMap::new();
+    for def in &planner.profile.dungeons {
+        let Some(note) = &def.prepare else { continue };
+        let Some(&q) = planner.model.index.get(&note.quest) else {
+            continue;
+        };
+        if planner.model.initial.accepted.contains(&q)
+            || planner.model.initial.turned.contains(&q)
+            || trace
+                .iter()
+                .any(|t| matches!(t.event, Event::Stop { stop, .. } if stop.is_quest() && stop.index as usize == q))
+        {
+            continue;
+        }
+        let Some(entry) = trace.iter().position(|t| match t.event {
+            Event::Stop { stop, .. } if stop.kind == Kind::Dungeon => {
+                planner.model.dungeons[stop.index as usize].area == def.area
+            }
+            Event::Enter { dungeon } => planner.model.dungeons[dungeon].area == def.area,
+            _ => false,
+        }) else {
+            continue;
+        };
+        let level = planner.model.quests[q].min_level;
+        if let Some(n) = trace[..=entry]
+            .iter()
+            .position(|t| t.level >= level && !matches!(t.event, Event::Farm { .. } | Event::Reward { .. }))
+        {
+            prep.insert(n, Phrase::advisory(&note.text));
+        }
+    }
+    prep
+}
+
 /// The sentence an objective's step says, in the language of `names`.
 pub(crate) fn objective_text(objective: &crate::model::Objective, names: &Names) -> String {
     writer::objective_phrase(objective).render(names)
@@ -226,6 +264,7 @@ pub(crate) fn event_steps(planner: &Planner<'_>, route: &[Stop], trace: &[Timed]
         route,
         background: planner.background_objectives(route),
     };
+    let mut prep = preparation(planner, trace);
     trace
         .iter()
         .enumerate()
@@ -233,7 +272,7 @@ pub(crate) fn event_steps(planner: &Planner<'_>, route: &[Stop], trace: &[Timed]
             if matches!(t.event, Event::Reward { .. } | Event::Farm { .. }) {
                 return None;
             }
-            let mut step = writer.step(t);
+            let mut step = writer.step(t, prep.remove(&n));
             render_step(&mut step, names);
             step.event = Some(n);
             step.route_xp = Some(t.xp);
@@ -413,9 +452,11 @@ fn merge_inside(steps: &mut Vec<Step>, xps: &mut Vec<i64>) {
         xps.remove(k);
         let step = &mut steps[k];
         let mut texts: Vec<Arg> = Vec::new();
+        let mut advisories = Vec::new();
         for say in step.say.iter().chain(&next.say) {
             match (say.key.as_str(), say.args.get("text"), say.args.get("objectives")) {
                 ("objective.text", Some(text), _) => texts.push(text.clone()),
+                ("objective.advisory", _, _) => advisories.push(say.clone()),
                 ("dungeon.quest", _, Some(Arg::List(list))) => texts.extend(list.iter().cloned()),
                 _ => {}
             }
@@ -427,6 +468,7 @@ fn merge_inside(steps: &mut Vec<Step>, xps: &mut Vec<i64>) {
                 .arg("quest", quest)
                 .arg("objectives", Arg::List(texts)),
         ];
+        step.say.extend(advisories);
         (step.objective, step.slot) = (None, None);
         for (id, name) in next.mob_ids.iter().zip(&next.mobs) {
             if !step.mob_ids.contains(id) {
@@ -438,16 +480,15 @@ fn merge_inside(steps: &mut Vec<Step>, xps: &mut Vec<i64>) {
     }
     // One objective: said with its quest too ("Deviate Hides: Deviate Hide x20").
     for step in steps.iter_mut().filter(|s| s.kind == StepKind::Objective && s.inside) {
-        if let [say] = step.say.as_slice()
+        if let [say, rest @ ..] = step.say.as_mut_slice()
             && say.key == "objective.text"
+            && rest.iter().all(|p| p.key == "objective.advisory")
             && let Some(text) = say.args.get("text").cloned()
         {
             let quest = Arg::Quest(step.quest.unwrap_or(0), step.quest_name.clone().unwrap_or_default());
-            step.say = vec![
-                Phrase::new("dungeon.quest")
-                    .arg("quest", quest)
-                    .arg("objectives", Arg::List(vec![text])),
-            ];
+            *say = Phrase::new("dungeon.quest")
+                .arg("quest", quest)
+                .arg("objectives", Arg::List(vec![text]));
         }
     }
 }

@@ -71,6 +71,16 @@ impl Availability<'_> {
         };
         // In the log: taken, not turned in nor given up.
         let held = |id: &i64| self.model.index.get(id).is_some_and(|&j| s.accepted[j] && !s.turned[j]);
+        // A group member can trigger the encounter without our quest. If we do have it,
+        // schedule the triggering objective before picking up its drop or meeting the NPC.
+        if q.after_dungeon_objectives.iter().any(|id| {
+            self.model
+                .index
+                .get(id)
+                .is_some_and(|&j| s.accepted[j] && !s.turned[j] && !self.objectives_done(s, j as u32))
+        }) {
+            return false;
+        }
         if init.mates.is_empty() {
             let done = |id: &i64| match self.model.index.get(id) {
                 Some(&i) => s.rewarded(i) || known(id),

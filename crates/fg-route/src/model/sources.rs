@@ -496,6 +496,16 @@ fn relations(conn: &Connection, overrides: &[QuestOverride]) -> Result<Relations
         }
     }
     for correction in overrides {
+        if let Some(npcs) = &correction.start_npc {
+            let entries = relations.entry(correction.id).or_default();
+            entries.retain(|(role, ..)| *role != Role::Start);
+            entries.extend(npcs.iter().map(|&id| (Role::Start, EntityKind::Npc, id)));
+        }
+        if let Some(object) = correction.start_object {
+            let entries = relations.entry(correction.id).or_default();
+            entries.retain(|(role, ..)| *role != Role::Start);
+            entries.push((Role::Start, EntityKind::Object, object));
+        }
         if let Some(item) = correction.start_item {
             let start = (Role::Start, EntityKind::Item, item);
             let entries = relations.entry(correction.id).or_default();
@@ -581,6 +591,13 @@ fn links(conn: &Connection, profile: &Profile) -> Result<HashMap<i64, Vec<(LinkK
         .cloned()
         .collect();
     let mut links = quest_links(conn, &corrected)?;
+    for q in &corrected {
+        if let Some(pre) = q.after_if_required
+            && profile.required_quests.iter().any(|r| r.id == pre)
+        {
+            links.entry(q.id).or_default().push((LinkKind::PreAll, pre));
+        }
+    }
     for alternatives in links.values_mut() {
         let has_eligible = alternatives
             .iter()

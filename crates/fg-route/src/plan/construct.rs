@@ -1299,6 +1299,31 @@ impl Planner<'_> {
         })
     }
 
+    /// A quest carried out of the dungeon on a previous run must finish its outdoor
+    /// work before spending this guide's only entry on the return to the giver.
+    fn before_return(&self, s: &State, d: usize) -> Option<Stop> {
+        self.model.initial.accepted.iter().find_map(|&i| {
+            let q = &self.model.quests[i];
+            if !s.accepted[i]
+                || s.turned[i]
+                || q.start_dungeon != Some(d)
+                || !q.ends.iter().all(|l| l.inside.map(usize::from) == Some(d))
+            {
+                return None;
+            }
+            (0..q.objectives.len())
+                .filter(|&k| {
+                    q.objectives[k].dungeon_of().is_none() && self.availability().objective_open(s, i as u32, k)
+                })
+                .map(|k| Stop::quest(i as u32, Kind::Objective(k as u8)))
+                .find(|&stop| {
+                    self.availability().valid(s, stop)
+                        && self.sim().gate_level(s, stop) <= s.level
+                        && self.trips().bound(s).at(&self.places().pos(s, stop)).is_finite()
+                })
+        })
+    }
+
     /// A dungeon run worth doing now: some quests of the log need it, and every quest of the
     /// dungeon that can be picked up at this level has been picked up first.
     pub(crate) fn dungeon_ready(&self, s: &State, d: usize) -> Option<Stop> {
@@ -1309,7 +1334,10 @@ impl Planner<'_> {
         if s.dungeons & (1u128 << d) != 0 || s.level < dungeon.min_level || s.level > dungeon.max_level {
             return None;
         }
-        if self.quest_before_dungeon(s, d).is_some() || self.waits_for_quests(s, d) {
+        if self.before_return(s, d).is_some()
+            || self.quest_before_dungeon(s, d).is_some()
+            || self.waits_for_quests(s, d)
+        {
             return None; // pick it up first
         }
         let needed = self.availability().dungeon_quests(d).any(|i| {
@@ -1333,6 +1361,9 @@ impl Planner<'_> {
             || s.level > dungeon.max_level
         {
             return None;
+        }
+        if let Some(stop) = self.before_return(s, d) {
+            return Some(stop);
         }
         let reach = self.quest_reach(s);
         let bound = self.trips().bound(s);
