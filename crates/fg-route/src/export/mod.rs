@@ -108,6 +108,7 @@ pub(crate) fn build_annotated(
         route,
         background: planner.background_objectives(route),
     };
+    let mut prep = preparation(planner, trace);
     let mut steps = Vec::new();
     // XP the route has after each step (in its level).
     let mut xps = Vec::new();
@@ -148,6 +149,7 @@ pub(crate) fn build_annotated(
             }
             _ => {
                 let mut step = writer.step(t);
+                step.say.extend(prep.remove(&n));
                 step.event = Some(n);
                 step.manual = manual.get(n).cloned().unwrap_or_default();
                 if farmed > 0 {
@@ -212,6 +214,41 @@ pub(crate) fn build_annotated(
     route_of(planner, profile, route, (total, breakdown), checkpoints, steps)
 }
 
+/// Remind a player of an optional class errand when it becomes available, before
+/// travelling to the instance. A quest already in the log needs no pickup trip.
+fn preparation(planner: &Planner<'_>, trace: &[Timed]) -> std::collections::HashMap<usize, Phrase> {
+    let mut prep = std::collections::HashMap::new();
+    for def in &planner.profile.dungeons {
+        let Some(note) = &def.prepare else { continue };
+        let Some(&q) = planner.model.index.get(&note.quest) else {
+            continue;
+        };
+        if planner.model.initial.accepted.contains(&q) || planner.model.initial.turned.contains(&q) {
+            continue;
+        }
+        let Some(entry) = trace.iter().position(|t| match t.event {
+            Event::Stop { stop, .. } if stop.kind == Kind::Dungeon => {
+                planner.model.dungeons[stop.index as usize].area == def.area
+            }
+            Event::Enter { dungeon } => planner.model.dungeons[dungeon].area == def.area,
+            _ => false,
+        }) else {
+            continue;
+        };
+        let level = planner.model.quests[q].min_level;
+        if let Some(n) = trace[..=entry]
+            .iter()
+            .position(|t| t.level >= level && !matches!(t.event, Event::Farm { .. } | Event::Reward { .. }))
+        {
+            prep.insert(
+                n,
+                Phrase::new("objective.text").arg("text", Arg::Text(note.text.clone())),
+            );
+        }
+    }
+    prep
+}
+
 /// The sentence an objective's step says, in the language of `names`.
 pub(crate) fn objective_text(objective: &crate::model::Objective, names: &Names) -> String {
     writer::objective_phrase(objective).render(names)
@@ -226,6 +263,7 @@ pub(crate) fn event_steps(planner: &Planner<'_>, route: &[Stop], trace: &[Timed]
         route,
         background: planner.background_objectives(route),
     };
+    let mut prep = preparation(planner, trace);
     trace
         .iter()
         .enumerate()
@@ -234,6 +272,7 @@ pub(crate) fn event_steps(planner: &Planner<'_>, route: &[Stop], trace: &[Timed]
                 return None;
             }
             let mut step = writer.step(t);
+            step.say.extend(prep.remove(&n));
             render_step(&mut step, names);
             step.event = Some(n);
             step.route_xp = Some(t.xp);

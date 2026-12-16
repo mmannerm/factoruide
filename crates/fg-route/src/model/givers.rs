@@ -8,6 +8,7 @@ use super::types::{EntityKind, GuideObjective, Loc, Spots};
 
 pub(super) struct Givers {
     pub(super) starts: Vec<Loc>,
+    pub(super) mailboxes: Vec<Loc>,
     pub(super) log_only: bool,
     pub(super) ends: Vec<Loc>,
     /// Work to get the item that starts the quest: kills, at mob level, object uses.
@@ -47,10 +48,42 @@ enum ItemStart {
 }
 
 impl QuestBuilder<'_> {
+    fn capital_mailboxes(&self) -> Vec<Loc> {
+        use crate::faction::Faction;
+        // Object 142075 also has an Elwynn spawn. Only the one in Stormwind triggers the letter.
+        let capitals = match self.profile.faction {
+            Faction::Alliance => [(142075, 1519), (32349, 1537), (142110, 1657)],
+            Faction::Horde => [(173047, 1637), (143985, 1638), (177044, 1497)],
+        };
+        capitals
+            .into_iter()
+            .filter(|(_, zone)| !self.params.excluded_zones.contains(zone))
+            .filter_map(|(id, zone)| {
+                let kind = EntityKind::Object;
+                let (pos, _) = self
+                    .sources
+                    .entities
+                    .points(self.world, kind, id)
+                    .into_iter()
+                    .find(|(_, z)| *z == zone)?;
+                Some(Loc {
+                    kind,
+                    id,
+                    zone,
+                    pos,
+                    name: self.sources.entities.name(kind, id),
+                    inside: None,
+                    floor: None,
+                })
+            })
+            .collect()
+    }
+
     pub(super) fn givers(&self, r: &QuestRow) -> Result<Givers, Skip> {
         let start = &self.sources.start;
         let mut givers = Givers {
             starts: Vec::new(),
+            mailboxes: Vec::new(),
             log_only: false,
             ends: Vec::new(),
             start_work: (0.0, 0.0, 0.0),
@@ -64,7 +97,42 @@ impl QuestBuilder<'_> {
         };
         let mut rare_start = false;
         let relations = self.sources.relations.get(&r.id).map(Vec::as_slice).unwrap_or_default();
-        if let Some(item) = self.held_item(r.id, relations)
+        // The trade happens when visiting the giver. Fetch its item first, unless
+        // the quest is already in the log and still needs its ordinary buy objective.
+        if let Some(vendor) = self
+            .profile
+            .quest_overrides
+            .iter()
+            .rev()
+            .filter(|q| q.id == r.id)
+            .find_map(|q| q.buy_before_pickup)
+            && !self.starts.iter().any(|s| s.log.iter().any(|q| q.id.0 == r.id))
+        {
+            let Some([(ObjectiveKind::Item, Some(item), _, _, Some(1))]) =
+                self.sources.objectives.get(&r.id).map(Vec::as_slice)
+            else {
+                return Err("advance purchase needs a single item");
+            };
+            if !self
+                .sources
+                .item_origins
+                .get(item)
+                .is_some_and(|o| o.contains(&(SourceKind::Vendor, vendor)))
+            {
+                return Err("advance purchase vendor does not sell this item");
+            }
+            let shop = self
+                .locate(EntityKind::Npc, vendor, Some(&start.pos))
+                .ok_or("advance purchase vendor unavailable")?;
+            givers.starts.push(Loc {
+                kind: EntityKind::Item,
+                id: *item,
+                name: self.sources.entities.name(EntityKind::Item, *item),
+                ..shop
+            });
+            givers.start_work.2 = 1.0;
+            givers.held = Some(*item);
+        } else if let Some(item) = self.held_item(r.id, relations)
             && let ItemStart::Looted { at, work, .. } = self.item_start(r, item)
         {
             givers.starts.push(at);
@@ -131,6 +199,17 @@ impl QuestBuilder<'_> {
                 }
                 ItemStart::Rare => rare_start = true,
                 ItemStart::Nowhere => {}
+            }
+        }
+        if self
+            .profile
+            .quest_overrides
+            .iter()
+            .any(|q| q.id == r.id && q.mail_before_pickup.is_some())
+        {
+            givers.mailboxes = self.capital_mailboxes();
+            if givers.mailboxes.is_empty() && !self.starts.iter().any(|s| s.log.iter().any(|q| q.id.0 == r.id)) {
+                return Err("no reachable capital mailbox");
             }
         }
         // Only an individually selected quest authorizes buying its starter's inputs.
@@ -248,6 +327,26 @@ impl QuestBuilder<'_> {
         }
         if givers.ends.is_empty() {
             return Err("no reachable turn-in");
+        }
+        // Aurius moves from the chapel to Rivendare's room. Keep the NPC as the
+        // interaction target, but use the encounter's floor marker for both visits.
+        if let Some(boss) = self
+            .profile
+            .quest_overrides
+            .iter()
+            .rev()
+            .filter(|q| q.id == r.id)
+            .find_map(|q| q.giver_at_boss)
+        {
+            let d = self
+                .dungeon_of(EntityKind::Npc, boss)
+                .ok_or("quest giver's boss unavailable")?;
+            for loc in givers.starts.iter_mut().chain(&mut givers.ends) {
+                if loc.kind != EntityKind::Npc || loc.inside.map(usize::from) != Some(d) {
+                    return Err("quest giver and boss in different dungeons");
+                }
+                loc.floor = self.sources.floors.get(&(EntityKind::Npc, boss)).copied();
+            }
         }
         Ok(givers)
     }

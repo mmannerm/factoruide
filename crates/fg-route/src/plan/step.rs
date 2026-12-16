@@ -434,6 +434,15 @@ impl Simulator<'_> {
         self.abandon_hopeless(s, &mut record);
     }
 
+    pub(crate) fn read_mail(&self, s: &mut State, quest: u32, mailbox: usize, record: &mut impl FnMut(&State, Event)) {
+        let loc = &self.quest(quest).mailboxes[mailbox];
+        s.inside = None;
+        self.go(s, &loc.pos, loc.zone, record);
+        s.time += self.params.stop_overhead;
+        s.spent.overhead += self.params.stop_overhead;
+        record(s, Event::Mail { quest, mailbox });
+    }
+
     fn do_apply(&self, s: &mut State, stop: Stop, traced: bool, record: &mut impl FnMut(&State, Event)) {
         if Self::already_done(s, stop) {
             return;
@@ -460,6 +469,18 @@ impl Simulator<'_> {
         let spot = self.spot_of(s, stop);
         self.grind_to_gate(s, stop, spot, record);
         self.grind_reputation(s, stop, record);
+        if stop.kind == Kind::Accept
+            && !self.explicit
+            && let Some((mailbox, _)) = self
+                .quest(stop.index)
+                .mailboxes
+                .iter()
+                .enumerate()
+                .map(|(i, loc)| (i, self.trips().fastest(s, &loc.pos).0))
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+        {
+            self.read_mail(s, stop.index, mailbox, record);
+        }
         let loc = self.arrive(s, stop, spot, record);
         if !(Self::timed(stop.kind) && self.failed_in_time(s, stop.index, record)) {
             let rewards = if stop.kind == Kind::TurnIn {
@@ -679,6 +700,7 @@ impl Simulator<'_> {
             s.hearth_ready = ready;
         }
         let inn = &self.model.inns[s.bind];
+        s.inside = None;
         s.pos = inn.pos;
         if inn.zone != s.zone {
             s.spent.zone_changes += 1;

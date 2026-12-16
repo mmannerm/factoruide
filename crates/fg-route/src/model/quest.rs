@@ -42,6 +42,13 @@ impl QuestBuilder<'_> {
         };
         let (start_guard, end_guard) = (guard(&givers.starts), guard(&givers.ends));
         let zone_forced = self.zone_forced(r, &givers, &objectives);
+        // A quest such as Vorrel's Revenge needs the run only to meet its giver.
+        let start_dungeon = givers.start_dungeon.or_else(|| {
+            givers.starts[0]
+                .inside
+                .filter(|&d| givers.starts.iter().all(|l| l.inside == Some(d)))
+                .map(usize::from)
+        });
         Quest {
             id: r.id,
             name: r.name.clone(),
@@ -65,18 +72,27 @@ impl QuestBuilder<'_> {
                 .filter(|q| q.id == r.id)
                 .find_map(|q| q.turn_in_after.clone())
                 .unwrap_or_default(),
+            after_dungeon_objectives: self
+                .profile
+                .quest_overrides
+                .iter()
+                .rev()
+                .filter(|q| q.id == r.id)
+                .find_map(|q| q.after_dungeon_objectives.clone())
+                .unwrap_or_default(),
             pre_any,
             pre_need: self.pre_need(r.id),
             exclusive: self.links(r.id, LinkKind::Exclusive),
             pre_held: self.pre_held(r),
             breadcrumb_for: r.breadcrumb_for.filter(|b| *b > 0),
+            mailboxes: givers.mailboxes,
             start_kills: givers.start_work.0,
             start_mob_level: givers.start_work.1,
             start_uses: givers.start_work.2,
             auction_start: givers.auction_start,
             start_mob: givers.start_mob,
             start_spots: givers.start_spots,
-            start_dungeon: givers.start_dungeon,
+            start_dungeon,
             held: givers.held,
             carried: r.source_item.is_some_and(|i| i > 0),
             late_unlock: false,

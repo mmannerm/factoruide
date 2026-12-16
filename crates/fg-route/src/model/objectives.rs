@@ -163,7 +163,17 @@ impl QuestBuilder<'_> {
                 objs.push(o);
             }
         }
-        self.events(r.id, &mut objs)?;
+        self.events(r.id, &mut objs, first)?;
+        // Each dungeon is visited once. The Love Potion and Seal of Ascension require
+        // leaving with the supplied item and returning to the same instance. A party
+        // already carrying the quest can still finish it on its next visit.
+        if let Some(d) = givers.starts[0].inside
+            && givers.starts.iter().chain(&givers.ends).all(|l| l.inside == Some(d))
+            && objs.iter().any(|o| o.dungeon_of().is_none())
+            && !self.in_log(r, false)
+        {
+            return Err("requires a second dungeon visit");
+        }
         self.order(r.id, &mut objs);
         self.measure(r, &mut objs);
         for o in &mut objs {
@@ -213,7 +223,7 @@ impl QuestBuilder<'_> {
         Ok(objs)
     }
 
-    fn events(&self, id: i64, objs: &mut [Objective]) -> Result<(), Skip> {
+    fn events(&self, id: i64, objs: &mut [Objective], sources: u8) -> Result<(), Skip> {
         for event in self
             .profile
             .quest_overrides
@@ -246,9 +256,16 @@ impl QuestBuilder<'_> {
                 o.spots = None;
                 o.alts.clear();
             }
+            if event.after_sources {
+                if sources == 0 {
+                    return Err("event needs an unavailable preparatory item");
+                }
+                o.after |= sources;
+            }
             o.text.clone_from(&event.text);
             o.extra += event.seconds;
             for objective in &mut o.alts {
+                objective.after |= o.after;
                 objective.text.clone_from(&event.text);
                 objective.extra += event.seconds;
             }
@@ -320,12 +337,26 @@ impl QuestBuilder<'_> {
         }
         let mut objs = Vec::new();
         for &item in &quest.parts {
-            if quest.row.source_item == Some(item) || asked.contains(&item) || self.item_sources(item, &[]).is_empty() {
+            // Vaelan's Gift provides the orb and unforged seal before any dungeon
+            // placement is considered. Their other listed sources are not required.
+            if quest.row.source_item.is_some_and(|bag| {
+                bag == item
+                    || self
+                        .sources
+                        .item_origins
+                        .get(&item)
+                        .is_some_and(|s| s.contains(&(SourceKind::Item, bag)))
+            }) || asked.contains(&item)
+                || self.item_sources(item, &[]).is_empty()
+            {
                 continue;
             }
             // Not found where it can be got (from elites, a source unknown): left out, as an
             // item probably given along the quest.
-            if let Ok(Some(mut o)) = self.objective(quest, (ObjectiveKind::Item, Some(item), None, None, Some(1))) {
+            // A component can be a stack (Grim Message needs 20 skulls for one pike).
+            let name = self.sources.entities.name(EntityKind::Item, item);
+            let count = count_for(&quest.requirements, &name).unwrap_or(1.0) as i64;
+            if let Ok(Some(mut o)) = self.objective(quest, (ObjectiveKind::Item, Some(item), None, None, Some(count))) {
                 o.lasts = self.sources.item_durations.get(&item).copied();
                 objs.push(o);
             }
@@ -354,7 +385,14 @@ impl QuestBuilder<'_> {
         if self.sources.pvp.contains(&quest.row.id) {
             return Ok(Some(self.battleground(quest, row)));
         }
-        if let Some(o) = self.inside_dungeon(quest, &row) {
+        let buy = row.0 == ObjectiveKind::Item
+            && row.1.is_some_and(|item| {
+                self.profile
+                    .quest_overrides
+                    .iter()
+                    .any(|q| q.id == quest.row.id && q.buy_items.as_ref().is_some_and(|items| items.contains(&item)))
+            });
+        if !buy && let Some(o) = self.inside_dungeon(quest, &row) {
             return Ok(Some(o));
         }
         let (kind, target, text, extra, amount) = row;
@@ -370,7 +408,7 @@ impl QuestBuilder<'_> {
                 .map(Some),
             ObjectiveKind::Talk => self.use_at(quest, EntityKind::Npc, target, text, amount).map(Some),
             ObjectiveKind::Item => Ok(self
-                .get_item(quest, target, text, amount)?
+                .get_item(quest, target, text, amount, buy)?
                 .map(|o| Objective { item: true, ..o })),
             ObjectiveKind::Trigger => self.explore(quest, text, extra.as_deref()).map(Some),
             // Asked for before the quest is taken (`Quest::required_reputation`).
@@ -410,7 +448,8 @@ impl QuestBuilder<'_> {
     /// Objectives inside a dungeon are done by running it with a group. A quest filed under a
     /// dungeon is done there, even when its mob or object is also placed outside (the sources put
     /// some dungeon mobs at the entrance, or in the mine before the instance); otherwise only
-    /// targets that live nowhere else.
+    /// targets that live nowhere else. An item sourced exclusively in the open world is
+    /// collected normally unless it is just outside the dungeon's entrance.
     fn inside_dungeon(&self, quest: &QuestContext<'_>, row: &ObjectiveRow) -> Option<Objective> {
         let (kind, target, text, _, amount) = row;
         let target = target.unwrap_or(0);
@@ -476,6 +515,11 @@ impl QuestBuilder<'_> {
         let count = amount.map_or(1.0, |n| n.max(1) as f64);
         // Done by the dungeon's group outside: when entering it.
         if let Some(place) = place {
+            // A distant outdoor source needs the real trip and acquisition work (Nancy
+            // Vishas in Alterac for Vorrel's ring), not credit for entering the dungeon.
+            if place.pos.dist(&dungeon.entrance.pos) > OUTSIDE_NEAR {
+                return None;
+            }
             return Some(Objective {
                 dungeon: Some(d),
                 count,
@@ -513,8 +557,7 @@ impl QuestBuilder<'_> {
             .iter()
             .flat_map(|(e, id)| self.sources.entities.points(self.world, *e, *id))
             .min_by(|a, b| a.0.dist(&entrance.pos).total_cmp(&b.0.dist(&entrance.pos)))?;
-        // Beside the entrance only: a source far from it is not the dungeon's to do.
-        (pos.dist(&entrance.pos) <= OUTSIDE_NEAR).then(|| Loc {
+        Some(Loc {
             pos,
             zone,
             kind: EntityKind::Item,

@@ -241,7 +241,10 @@ pub(super) fn set_dungeon_levels(
     max_level: i64,
 ) {
     for (d, dungeon) in dungeons.iter_mut().enumerate() {
-        let mut own: Vec<i64> = (quests.iter()).filter(|q| q.in_dungeon(d)).map(|q| q.level).collect();
+        let mut own: Vec<i64> = (quests.iter())
+            .filter(|q| q.in_dungeon(d) || q.start_dungeon == Some(d))
+            .map(|q| q.level)
+            .collect();
         own.sort_unstable();
         let known = levels.get(&dungeon.area).copied();
         let Some(mob_level) = known.or_else(|| own.get(own.len() / 2).copied()) else {

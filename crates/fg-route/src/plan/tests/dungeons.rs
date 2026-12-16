@@ -113,3 +113,24 @@ fn a_moved_dungeon_stop_takes_the_dungeon_along() {
     assert!(change.first <= 3 && change.last >= 5);
     assert!(planner.simulate(&route, None).is_some());
 }
+
+#[test]
+fn a_nearby_dungeon_hand_in_can_be_done_before_leaving() {
+    let mut p = two_dungeon_quests();
+    let i = p.model.index[&300];
+    let mut end = p.model.quests[i].ends[0].clone();
+    end.pos = p.model.dungeons[0].entrance.pos;
+    end.pos.x += 150.0;
+    p.model.quests[i].ends = vec![end];
+    let planner = planner(&p);
+    let route = [
+        stop(&p, 300, Kind::Accept),
+        stop(&p, 302, Kind::Accept),
+        stop(&p, 300, Kind::Objective(0)),
+        stop(&p, 302, Kind::Objective(0)),
+        stop(&p, 302, Kind::TurnIn),
+        stop(&p, 300, Kind::TurnIn),
+    ];
+    let (tidied, _) = planner.tidy(&route).expect("turn in on exit");
+    assert_eq!(tidied[3], route[5]);
+}

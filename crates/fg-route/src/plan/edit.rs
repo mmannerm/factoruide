@@ -33,6 +33,8 @@ pub enum Edit {
     },
     /// Sell the bags' loot at a vendor (`Model::vendors`).
     Sell { vendor: usize },
+    /// Read the letter before visiting the quest giver.
+    Mail { quest: u32, mailbox: usize },
     /// Give up a quest of the log.
     Abandon { quest: u32 },
     /// Kill this many mobs of the character's level where it stands.
@@ -190,6 +192,7 @@ impl Planner<'_> {
                             ranks,
                         } => self.edit_profession(sim, &mut s, profession, trainer, ranks, &mut trace),
                         Edit::Sell { vendor } => self.edit_sell(sim, &mut s, vendor, &mut trace),
+                        Edit::Mail { quest, mailbox } => self.edit_mail(sim, &mut s, quest, mailbox, &mut trace),
                         Edit::Abandon { quest } => {
                             let i = quest as usize;
                             if s.accepted[i] && !s.turned[i] {
@@ -341,6 +344,16 @@ impl Planner<'_> {
             return Outcome::Done;
         }
         let before = Simulator::already_done(s, stop);
+        if self.explicit
+            && !before
+            && stop.kind == Kind::Accept
+            && !self.model.quests[i].mailboxes.is_empty()
+            && !trace
+                .iter()
+                .any(|e| matches!(e.event, Event::Mail { quest, .. } if quest == stop.index))
+        {
+            return Outcome::Invalid("read the invitation in a capital before accepting");
+        }
         let (saved, mark) = (s.clone(), trace.len());
         let once = Cell::new(farm);
         sim.farming_all(&once).apply(s, stop, Some(trace));
@@ -535,6 +548,37 @@ impl Planner<'_> {
         Outcome::Done
     }
 
+    fn edit_mail(
+        &self,
+        sim: Simulator<'_>,
+        s: &mut State,
+        quest: u32,
+        mailbox: usize,
+        trace: &mut Vec<Timed>,
+    ) -> Outcome {
+        let i = quest as usize;
+        let Some(q) = self.model.quests.get(i) else {
+            return Outcome::Invalid("unknown quest");
+        };
+        if s.accepted[i] || s.turned[i] {
+            return Outcome::Skipped("quest already taken");
+        }
+        if mailbox >= q.mailboxes.len() {
+            return Outcome::Invalid("unknown mailbox");
+        }
+        if s.level < q.min_level || !sim.availability().prereqs_met(s, quest) {
+            return Outcome::Invalid("invitation not yet available");
+        }
+        let (saved, mark) = (s.clone(), trace.len());
+        sim.read_mail(s, quest, mailbox, &mut recorder(&mut Some(&mut *trace)));
+        if !s.time.is_finite() {
+            *s = saved;
+            trace.truncate(mark);
+            return Outcome::Invalid("unreachable");
+        }
+        Outcome::Done
+    }
+
     fn edit_sell(&self, sim: Simulator<'_>, s: &mut State, vendor: usize, trace: &mut Vec<Timed>) -> Outcome {
         if vendor >= self.model.vendors.len() {
             return Outcome::Invalid("unknown vendor");
@@ -607,6 +651,7 @@ impl Planner<'_> {
                         ranks,
                     },
                     Event::Sell { vendor } => Edit::Sell { vendor },
+                    Event::Mail { quest, mailbox } => Edit::Mail { quest, mailbox },
                     Event::Abandon { quest } => Edit::Abandon { quest: quest as u32 },
                     Event::Grind { to_level, .. } => Edit::GrindTo { level: to_level },
                     Event::GrindMobs { mobs, .. } => Edit::Grind { mobs },
@@ -682,6 +727,7 @@ fn is_own(edit: Edit, event: &Event) -> bool {
             },
         ) => (profession, trainer) == (*p, *t),
         (Edit::Sell { vendor }, Event::Sell { vendor: done }) => vendor == *done,
+        (Edit::Mail { quest, mailbox }, Event::Mail { quest: q, mailbox: m }) => (quest, mailbox) == (*q, *m),
         (Edit::Abandon { quest }, Event::Abandon { quest: done }) => quest as usize == *done,
         (Edit::Grind { .. }, Event::GrindMobs { .. })
         | (Edit::GrindTo { .. }, Event::Grind { .. })

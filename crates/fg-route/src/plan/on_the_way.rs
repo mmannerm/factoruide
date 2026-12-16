@@ -365,6 +365,8 @@ impl Simulator<'_> {
                             s.log + 1 + CAMP_LOG_MARGIN <= self.params.quest_log_size
                                 // An escort is walked at once, by its own stops.
                                 && !q.walked_escort()
+                                // The invitation must be picked up before visiting this giver.
+                                && q.mailboxes.is_empty()
                                 && self.availability().can_accept(s, i)
                                 && self.availability().reputation_ready(s, q, false)
                                 && !self.ix.blocks[iu].iter().any(|&y| {

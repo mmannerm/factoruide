@@ -95,6 +95,8 @@ route_steps! {
         trainer: i64,
         ranks: u8,
     },
+    /// A capital mailbox's object ID, and the quest whose invitation to collect.
+    Mail { quest: i64, mailbox: i64 },
     /// Sell the bags' loot at a vendor (its NPC ID).
     Sell {
         vendor: i64,
@@ -252,6 +254,13 @@ impl RouteStep {
                 trainer: model.profession_trainers[trainer].loc.id,
                 ranks,
             },
+            Edit::Mail { quest, mailbox } => {
+                let q = &model.quests[quest as usize];
+                Self::Mail {
+                    quest: q.id,
+                    mailbox: q.mailboxes[mailbox].id,
+                }
+            }
             Edit::Sell { vendor } => Self::Sell {
                 vendor: model.vendors[vendor].id,
             },
@@ -367,6 +376,15 @@ impl RouteStep {
                     .ok_or("unknown profession trainer")?,
                 ranks,
             },
+            Self::Mail { quest: id, mailbox } => {
+                let quest = quest(id)?;
+                let mailbox = model.quests[quest as usize]
+                    .mailboxes
+                    .iter()
+                    .position(|loc| loc.id == mailbox)
+                    .ok_or("unknown mailbox")?;
+                Edit::Mail { quest, mailbox }
+            }
             Self::Sell { vendor } => Edit::Sell {
                 vendor: model
                     .vendors
@@ -605,10 +623,55 @@ impl Editor {
     /// The route of a computed guide as steps to edit, and whether it was rebuilt from the
     /// guide's steps (a guide computed before the editor: its time may differ a little).
     pub fn steps(&self, outcome: &PlanOutcome) -> (Vec<RouteStep>, bool) {
-        if outcome.plan.iter().any(|s| !s.manual().is_empty()) {
-            return (outcome.plan.clone(), false);
+        let (mut steps, mut rebuilt) = if outcome.plan.iter().any(|s| !s.manual().is_empty()) {
+            (outcome.plan.clone(), false)
+        } else {
+            self.steps_plain(outcome)
+        };
+        // Older explicit plans predate invitations. Keep their travel and annotations.
+        // Deleting mail in the editor still fails normal replay.
+        if outcome.explicit && !steps.iter().any(|s| matches!(s.action(), RouteStep::Mail { .. })) {
+            let model = &self.prepared.model;
+            for i in (0..steps.len()).rev() {
+                let RouteStep::Accept { quest } = *steps[i].action() else {
+                    continue;
+                };
+                let Some(&index) = model.index.get(&quest) else {
+                    continue;
+                };
+                let q = &model.quests[index];
+                let Some(mailbox) = q.mailboxes.iter().min_by(|a, b| {
+                    let at = &q.starts[0].pos;
+                    at.dist(&a.pos).total_cmp(&at.dist(&b.pos))
+                }) else {
+                    continue;
+                };
+                // A payment once accepted at a mailbox now starts at the turn-in.
+                let old = outcome
+                    .route
+                    .steps
+                    .iter()
+                    .find(|s| s.quest == Some(quest) && s.kind == StepKind::Accept)
+                    .and_then(|s| s.target.as_ref())
+                    .and_then(|t| q.mailboxes.iter().find(|loc| loc.id == t.id));
+                if old.is_some()
+                    && let Some(turn) = steps[i..]
+                        .iter()
+                        .position(|s| matches!(s.action(), RouteStep::TurnIn { quest: id } if *id == quest))
+                {
+                    steps[i..i + turn].rotate_left(1);
+                }
+                steps.insert(
+                    i,
+                    RouteStep::Mail {
+                        quest,
+                        mailbox: old.unwrap_or(mailbox).id,
+                    },
+                );
+                rebuilt = true;
+            }
         }
-        self.steps_plain(outcome)
+        (steps, rebuilt)
     }
 
     pub(super) fn steps_plain(&self, outcome: &PlanOutcome) -> (Vec<RouteStep>, bool) {

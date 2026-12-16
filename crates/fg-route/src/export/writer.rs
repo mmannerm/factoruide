@@ -145,6 +145,26 @@ impl StepWriter<'_> {
                 ..
             } => self.profession_train(&mut step, *profession, *trainer, *ranks),
             Event::Sell { vendor } => self.sell(&mut step, *vendor),
+            Event::Mail { quest, mailbox } => {
+                let q = &self.planner.model.quests[*quest as usize];
+                let loc = &q.mailboxes[*mailbox];
+                let text = self
+                    .planner
+                    .profile
+                    .quest_overrides
+                    .iter()
+                    .rev()
+                    .filter(|o| o.id == q.id)
+                    .find_map(|o| o.mail_before_pickup.as_ref())
+                    .expect("a mailbox visit has an invitation");
+                // An unnumbered objective is marked manually without skipping the quest.
+                step.kind = StepKind::Objective;
+                self.quest_line(&mut step, *quest, loc);
+                step.slot = Some(0);
+                step.say
+                    .push(Phrase::new("objective.text").arg("text", Arg::Text(text.clone())));
+                self.place(&loc.pos, Some(loc.zone))
+            }
             Event::Stop { stop, loc, .. } if !stop.is_quest() => self.visit(&mut step, *stop, loc),
             Event::Stop { stop, loc, reward_xp } => {
                 let place = self.quest_stop(&mut step, *stop, loc, None);
@@ -867,6 +887,33 @@ impl StepWriter<'_> {
                 .arg("dungeon", Arg::Zone(dungeon.area, dungeon.name.clone()))
                 .arg("minutes", num(dungeon.minutes.round() as i64)),
         );
+        if let Some(access) = self
+            .planner
+            .profile
+            .dungeons
+            .iter()
+            .find(|def| def.area == dungeon.area)
+            .and_then(|def| def.access.as_ref())
+        {
+            step.say
+                .push(Phrase::new("objective.text").arg("text", Arg::Text(access.clone())));
+        }
+        // Only prepare for encounters on this route, including unfinished quests already
+        // in the log. An unrelated visit or an outside turn-in needs no instructions.
+        let mut shown = HashSet::new();
+        for correction in &self.planner.profile.quest_overrides {
+            if let Some(note) = &correction.dungeon_prep
+                && let Some(&i) = self.planner.model.index.get(&correction.id)
+                && self
+                    .route
+                    .iter()
+                    .any(|&s| s.is_quest() && s.index as usize == i && self.planner.places().usual_inside(s) == Some(d))
+                && shown.insert(note)
+            {
+                step.say
+                    .push(Phrase::new("objective.text").arg("text", Arg::Text(note.clone())));
+            }
+        }
     }
 
     /// The quests of the route done inside dungeon `d`, a step each after the run step `run`
@@ -937,16 +984,15 @@ impl StepWriter<'_> {
         out
     }
 
-    /// Accept, objective or turn-in of a quest.
-    fn quest_stop(&self, step: &mut Step, stop: Stop, loc: &Loc, shared: Option<&Objective>) -> Place {
-        let q = &self.planner.model.quests[stop.index as usize];
+    fn quest_line(&self, step: &mut Step, index: u32, loc: &Loc) {
+        let q = &self.planner.model.quests[index as usize];
         step.quest = Some(q.id);
         step.quest_name = Some(q.name.clone());
         // In a group, a quest some players did already (or of another class or race): for the
         // others only, the ones who did it come along.
         let init = &self.planner.model.initial;
         let everyone = (1u8 << (init.mates.len() + 1)) - 1;
-        let need = init.need(stop.index as usize);
+        let need = init.need(index as usize);
         if !init.mates.is_empty() && need != everyone {
             step.members = Some(need);
         }
@@ -958,6 +1004,12 @@ impl StepWriter<'_> {
             .filter(|id| *id != q.id)
             .collect();
         step.target = Some(Self::target(loc));
+    }
+
+    /// Accept, objective or turn-in of a quest.
+    fn quest_stop(&self, step: &mut Step, stop: Stop, loc: &Loc, shared: Option<&Objective>) -> Place {
+        self.quest_line(step, stop.index, loc);
+        let q = &self.planner.model.quests[stop.index as usize];
         let (quest, who) = (Arg::Quest(q.id, q.name.clone()), entity(loc));
         match stop.kind {
             Kind::Accept => {
@@ -991,13 +1043,31 @@ impl StepWriter<'_> {
                     }
                     _ if q.held.is_some() => {
                         step.held = true;
+                        step.buy = self
+                            .planner
+                            .profile
+                            .quest_overrides
+                            .iter()
+                            .any(|o| o.id == q.id && o.buy_before_pickup.is_some());
                         let giver = q.ends.first().map_or_else(|| who.clone(), entity);
                         Phrase::new("accept.held").arg("giver", giver)
                     }
                     _ if loc.kind == EntityKind::Item => Phrase::new("accept.item"),
                     _ => Phrase::new("accept"),
                 };
-                step.say.push(say.arg("quest", quest).arg("who", who));
+                // Change only the wording. The addon still needs the starter item and held flag.
+                let instruction = self
+                    .planner
+                    .profile
+                    .quest_overrides
+                    .iter()
+                    .rev()
+                    .filter(|o| o.id == q.id)
+                    .find_map(|o| o.pickup_text.as_ref());
+                step.say.push(match instruction {
+                    Some(text) => Phrase::new("objective.text").arg("text", Arg::Text(text.clone())),
+                    None => say.arg("quest", quest).arg("who", who),
+                });
                 self.patrol(step, loc);
                 if let Some(limit) = q.time_limit {
                     step.say
@@ -1036,6 +1106,18 @@ impl StepWriter<'_> {
                 step.kind = StepKind::TurnIn;
                 let key = if q.held.is_some() { "turnin.held" } else { "turnin" };
                 step.say.push(Phrase::new(key).arg("quest", quest).arg("who", who));
+                if let Some(note) = self
+                    .planner
+                    .profile
+                    .quest_overrides
+                    .iter()
+                    .rev()
+                    .filter(|o| o.id == q.id)
+                    .find_map(|o| o.turnin_note.as_ref())
+                {
+                    step.say
+                        .push(Phrase::new("objective.text").arg("text", Arg::Text(note.clone())));
+                }
                 self.patrol(step, loc);
             }
             Kind::LearnFlight | Kind::Bind | Kind::Dungeon | Kind::Hearth => unreachable!(),

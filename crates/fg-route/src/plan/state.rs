@@ -74,6 +74,11 @@ pub(crate) struct Via {
 /// What happened while replaying a route, for export.
 #[derive(Debug, Clone)]
 pub enum Event {
+    /// An invitation picked up before the quest itself.
+    Mail {
+        quest: u32,
+        mailbox: usize,
+    },
     Hearth {
         inn: usize,
         /// Astral Recall rather than the hearthstone.

@@ -193,3 +193,186 @@ inside_npc = 222530
 [[quest]]
 id = 6622
 objectives = [{ type = "trigger", text = "15 Patients Saved!", at = { zone = 45, x = 73.41, y = 36.89 }, seconds = 5.0 }]
+
+# Goretooth's dialogue supplies the letter in Kargath. The item starter is
+# not loot from a boss. The documents and the three kills are in Lower Spire.
+# https://www.wowhead.com/forever/quest=4903/warlords-command
+[[quest]]
+id = 4903
+start_npc = [9077]
+pickup_text = "In Kargath, finish Warlord Goretooth's dialogue even if he has no quest marker. Use Warlord Goretooth's Command to start Warlord's Command before entering Lower Blackrock Spire."
+turnin_note = "For the Onyxia chain, take Eitrigg's Wisdom here, talk to Eitrigg in Orgrimmar and take For The Horde! from Thrall before the Upper Spire run for Rend."
+
+# https://www.wowhead.com/forever/quest=5125/aurius-reckoning
+[[quest]]
+id = 5122
+dungeon_prep = "Loot the Medallion of Faith on the Scarlet side. Return it to Aurius in the chapel before fighting Baron Rivendare."
+turnin_note = "Now defeat Baron Rivendare with Aurius present. Speak to dying Aurius in the boss room before leaving."
+
+# https://www.wowhead.com/forever/quest=3981/commander-gorshak
+[[quest]]
+id = 3981
+dungeon_prep = "For Commander Gor'shak, get the Prison Cell Key from High Interrogator Gerstahn or have someone open the cell."
+
+# https://www.wowhead.com/forever/quest=7667/material-assistance
+# https://www.wowhead.com/forever/quest=8258/the-darkreaver-menace
+[[quest]]
+id = 7667
+pickup_text = "Accept Material Assistance from Sagorne Creststrider in Orgrimmar. Bring him 1 Azerothian Diamond and 1 Pristine Black Diamond before heading to Scholomance."
+turnin_note = "Take The Darkreaver Menace here and check your bags for the Divination Scryer before leaving."
+
+[[quest]]
+id = 8258
+dungeon_prep = "Use the Divination Scryer in the Great Ossuary basement, defeat the spirits and Death Knight Darkreaver, and loot his head for Sagorne in Orgrimmar."
+
+# https://www.wowhead.com/forever/quest=6610/clamlette-surprise
+# https://www.wowhead.com/forever/quest=8307/desert-recipe
+[[quest]]
+id = 6610
+pickup_text = "Reach Cooking 225 and accept Clamlette Surprise from Dirge Quikcleave. Bring 12 Giant Eggs, 10 Zesty Clam Meat and 20 Alterac Swiss. Use supplies you already have."
+turnin_note = "Artisan Cooking raises the cap. If heading to Silithus for Desert Recipe, cook until you reach 285 first. Crafting time and ingredients are separate."
+
+[[quest]]
+id = 8307
+after_if_required = 6610
+pickup_text = "Check that your actual Cooking skill is at least 285 before accepting Desert Recipe from Calandrath."
+
+# The supplied pike consumes twenty skulls before the placement trigger.
+# https://www.wowhead.com/classic/quest=2932/grim-message
+[[quest]]
+id = 2932
+events = [{ objective = 1, text = "Use Nimboya's Pike with 20 Witherbark Skulls, then plant the laden pike in a Witherbark village." }]
+
+# The Fathom Stone spawns Aquanis. A party member can trigger the encounter.
+# https://questing.wiki/wow-forever/quests/6921/
+# https://questing.wiki/wow-forever/quests/6922/
+[[quest]]
+id = 6921
+events = [{ objective = 1, text = "Regroup below the Twilight bridge. Use the underwater Fathom Stone to loot the Fathom Core and summon Baron Aquanis." }]
+
+[[quest]]
+id = 6922
+after_dungeon_objectives = [6921]
+pickup_text = "After a party member on Amongst the Ruins uses the Fathom Stone, defeat Baron Aquanis. Loot and use the Strange Water Globe to start the quest."
+
+# The spirit appears after defeating the Princess. Her faction contracts
+# are separate quests handed in outside Maraudon.
+# https://questing.wiki/wow-forever/quests/7066/
+[[quest]]
+id = 7066
+after_dungeon_objectives = [7064, 7065]
+pickup_text = "After defeating Princess Theradras, accept Seed of Life from Zaetar's Spirit before leaving her chamber."
+
+# The group needs one key per coffer. Each player still needs the Heart.
+# https://questing.wiki/wow-forever/quests/4123/
+[[quest]]
+id = 4123
+dungeon_prep = "Before entering, check that the group has 12 Relic Coffer Keys in total for the vault."
+events = [{ objective = 1, text = "Open all 12 relic coffers as a group, defeat Watchman Doomgrip and his guards, then loot the Heart of the Mountain." }]
+
+# Both quests require leaving the instance and returning. On a later guide
+# with the quest in the log, keep the real outdoor work before the return.
+# https://questing.wiki/wow-forever/quests/4201/
+[[quest]]
+id = 4201
+# The herb requires Herbalism. Vi'el stocks five, and the auction house is an alternative.
+buy_items = [8846]
+events = [{ objective = 3, text = "Fill Nagmara's Vial at Golakka Springs in Un'Goro. Return to Nagmara in Blackrock Depths with the filled vial, 4 Gromsblood and 10 Giant Silver Veins from the cliff giants in Azshara." }]
+
+# https://questing.wiki/wow-forever/quests/4743/
+[[quest]]
+id = 4743
+events = [{ objective = 1, text = "Open Vaelan's Gift. Weaken Emberstrife in the Wyrmbog, place the Unforged Seal, then use the Orb of Draconic Energy to control him. Breathe fire on the seal and collect the Forged Seal of Ascension." }]
+
+# https://questing.wiki/wow-forever/quests/5125/
+[[quest]]
+id = 5125
+giver_at_boss = 10440
+pickup_text = "After returning the Medallion of Faith, defeat Baron Rivendare with Aurius present. Accept Aurius' Reckoning from dying Aurius in the boss room."
+
+# C's letters unlock the jobs and their payments. Actual pickups are at the Dead Drop.
+# https://www.gamesteed.org/guide/world-of-warcraft-forever-horn-of-xelthos
+# https://polestar.guide/guides/class/rogue/the-horn-of-xelthos
+[[quest]]
+id = 78261
+min_level = 20
+mail_before_pickup = "Read C's letter about the Horn at a capital mailbox. Right-click this step once read."
+pickup_text = "Accept The Horn of Xelthos at the Dead Drop in the cabin by Pyrewood. For an optional Breaching Charge, take Goblin Lockpicks from Veenix in Windshear Crag (Stonetalon 58.2, 51.7), pickpocket a Venture Co. Work Order and return it to him. With Vanish, use the prisoner instead."
+objectives = [{ type = "trigger", text = "Enter Shadowfang Keep solo. Use the Breaching Charge on the courtyard gate, or pull the cell lever by Rethilgore, ask the prisoner to open the gate and immediately Vanish. Pickpocket Gemela by the kitchen door in the dining hall, then Gefell upstairs in the first room on the right. Combine their half-keys somewhere safe (breaks Stealth). Use the Twin Key on the Ornamented Chest in the stables for the Horn.", at = { zone = 130, x = 44.8, y = 67.8 }, seconds = 1500.0 }]
+
+[[quest]]
+id = 78270 # Goblin Lockpicks, optional while the Horn job is active
+objectives = [{ type = "trigger", text = "Pickpocket Venture Co. goblins in Windshear Crag for a Venture Co. Work Order. Take it to Veenix for the Breaching Charge.", at = { zone = 406, x = 67.2, y = 51.9 }, seconds = 120.0 }]
+
+[[quest]]
+id = 78307
+start_object = 410369
+mail_before_pickup = "Read C's payment letter for the Horn at a capital mailbox. Delivery may take time. Right-click this step once read."
+pickup_text = "Open the Dead Drop by Pyrewood to claim the Pyrewood Signet Ring."
+
+# https://polestar.guide/guides/class/rogue/the-eye-of-bhossca
+[[quest]]
+id = 78676
+mail_before_pickup = "After collecting the Horn payment, read C's next letter at a capital mailbox at level 30 or higher. Right-click this step once read."
+pickup_text = "Accept The Eye of Bhossca from the Dead Drop in the cabin by Pyrewood."
+objectives = [{ type = "trigger", text = "Go solo. Get the Scarlet Initiate's Uniform from the Supply Locker in the stables behind Scarlet Monastery. Reapply after Stealth or changing wings. Pickpocket a Scarlet Scryer or Crier in the first big Graveyard room for the Scryer's Key. Open the Personal Letterbox in the Library's Athenaeum and read the Confidential Message. Return to the Graveyard, /sit on both benches between the statues (one message per bench), then loot the stone coffer in the north mausoleum for the Reliquary Key. Open the Padlocked Reliquary in the Library for the Eye.", at = { zone = 85, x = 82.6, y = 33.8 }, seconds = 2100.0 }]
+
+[[quest]]
+id = 78699
+start_object = 410369
+mail_before_pickup = "Read C's payment letter for the Eye at a capital mailbox. Delivery may take time. Right-click this step once read."
+pickup_text = "Open the Dead Drop by Pyrewood to claim the Ruby-Adorned Blade."
+
+# https://www.wowhead.com/forever/quest=80526/fool-me-twice
+# https://polestar.guide/guides/class/rogue/the-talisman-of-kazdor
+[[quest]]
+id = 80526
+pre_all = [6681, 78699]
+mail_before_pickup = "After The Manor, Ravenholdt and the Eye payment, read Fahrad's letter at a capital mailbox at level 45 or higher. Right-click this step once read."
+pickup_text = "Speak to Fahrad upstairs at Ravenholdt Manor to accept Fool Me Twice."
+
+# https://www.wowhead.com/forever/quest=80411/the-talisman-of-kazdor
+[[quest]]
+id = 80411 # Solo infiltration estimate, not a party dungeon run
+objectives = [{ type = "trigger", text = "Enter Zul'Farrak solo. Stealth to the huts right of the fountain. Take Vile Concoction from a Clay Vessel, use it in Antu'sul's cauldron and loot his satchel for the Offering of Bone. Climb the wall by the pyramid for the Hollow Emblem in the Sandfury Cache. Take a second Vile Concoction from a hut below. Use it in Zum'rah's cauldron, loot his satchel, equip and use Ward of the Dead. Loot the glowing grave for the Offering of Flesh. Combine both offerings to make Blood Magic Essence and use the Hollow Emblem. Sap Nekrum Gutchewer atop the pyramid and loot the Spellbound War Chest for the Talisman.", at = { zone = 440, x = 38.7, y = 20.1 }, seconds = 1500.0 }]
+
+# The reliable trainers hand out the starter in dialogue. Other trainers can
+# offer the dialogue yet give no letter. Detect Traps grants credit on approach.
+# https://www.wowhead.com/forever/quest=6681/the-manor-ravenholdt
+[[quest]]
+id = 6681
+start_npc = [3401, 332] # Shenthul in Orgrimmar, Master Mathias Shaw in Stormwind
+pickup_text = "Train Detect Traps at level 24. Ask Shenthul (Horde) or Master Mathias Shaw (Alliance) for the Elegant Letter. Use it to start The Manor, Ravenholdt and keep the Seal."
+interactions = [{ npc = 13936, text = "With Detect Traps trained, approach the trapped chest in the Ravenholdt tunnel for Rite of Cunning. Leave it closed and take the Seal to Fahrad." }]
+
+# The Filled Etched Phial is made from the empty phial collected earlier.
+# https://www.wowhead.com/forever/quest=1195/the-sacred-flame
+[[quest]]
+id = 1195
+events = [{ objective = 1, after_sources = true, text = "Use the Etched Phial at the Ashenvale Moonwell to make a Filled Etched Phial." }]
+
+# https://www.wowhead.com/forever/quest=1197/the-sacred-flame
+[[quest]]
+id = 1197
+events = [{ objective = 1, text = "Douse the Ancient Brazier with the Filled Etched Phial. Loot the Cloven Hoof immediately and check your bags before leaving." }]
+
+# Opening the supplied pack yields all three quest items at once.
+# https://www.wowhead.com/forever/quest=3845/its-a-secret-to-everybody
+[[quest]]
+id = 3845
+events = [{ objective = 1, text = "Open A Small Pack in your bags and loot the Large Compass, Curled Map Parchment and Lion-headed Key before visiting Linken." }]
+
+# The same NPC can drop the bag on death. Pick Pocket avoids killing Timbermaw.
+# https://www.wowhead.com/forever/quest=8234/sealed-azure-bag
+[[quest]]
+id = 8234
+pickpocket = 6188
+
+# The Syndicate Missive for Infiltration is the guaranteed reward from Valik.
+# Get the stout before leaving Tarren Mill, then accept and turn in at the camp.
+# https://www.wowhead.com/forever/quest=533/infiltration
+# https://www.wowhead.com/forever/quest=535/valik
+[[quest]]
+id = 535
+buy_before_pickup = 2388
+pickup_text = "Buy one Southshore Stout from Innkeeper Shay before leaving Tarren Mill. Give it to Henchman Valik for the Syndicate Missive."

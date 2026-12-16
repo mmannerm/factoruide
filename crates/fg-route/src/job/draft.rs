@@ -120,7 +120,7 @@ fn kind_of(step: &RouteStep) -> StepKind {
     match step.action() {
         RouteStep::Annotated { .. } => unreachable!("action is unwrapped"),
         RouteStep::Accept { .. } => StepKind::Accept,
-        RouteStep::Objective { .. } => StepKind::Objective,
+        RouteStep::Objective { .. } | RouteStep::Mail { .. } => StepKind::Objective,
         RouteStep::TurnIn { .. } => StepKind::TurnIn,
         RouteStep::FlightMaster { .. } => StepKind::FlightMaster,
         RouteStep::Bind { .. } => StepKind::Bind,
@@ -172,6 +172,7 @@ impl Editor {
                 let mut line = line.unwrap_or_else(|| {
                     let mut bare = Step::bare(kind_of(step), level, time);
                     if let RouteStep::Accept { quest }
+                    | RouteStep::Mail { quest, .. }
                     | RouteStep::TurnIn { quest }
                     | RouteStep::Abandon { quest }
                     | RouteStep::Objective { quest, .. } = *step.action()

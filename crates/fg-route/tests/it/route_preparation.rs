@@ -1,0 +1,147 @@
+//! Recorded turn-ins and work outside an instance survive route and editor export.
+use crate::common::{database_of, repo};
+use fg_route::export::StepKind;
+use fg_route::job::{self, Editor, Overrides, PlanRequest, RouteStep};
+use fg_route::model::{GuideObjective, Names};
+use fg_route::xp::Edition;
+use serde_json::json;
+
+fn setup(class: &str, level: i64, quests: &[i64]) -> (Overrides, PlanRequest) {
+    let mut ov = Overrides::load_edition(&repo().join("overrides"), Edition::Forever).unwrap();
+    ov.params.effort = 0.0;
+    ov.params.candidates = 1;
+    ov.params.threads = 1;
+    let mut req: PlanRequest = serde_json::from_value(json!({
+        "race":"orc","class":class,"from_level":level,"to_level":60,"required_class_quests":[]
+    }))
+    .unwrap();
+    req.objectives = quests.iter().copied().map(GuideObjective::Quest).collect();
+    (ov, req)
+}
+
+#[test]
+fn unknown_exploration_only_allows_recorded_turnins() {
+    let conn = database_of("forever");
+    let (ov, mut req) = setup("rogue", 22, &[92401]);
+    for complete in [false, true] {
+        req.start = Some(
+            serde_json::from_value(json!({
+                "level":22,"position":{"map":1421,"x":44.5,"y":43.0},
+                "log":[{"id":92401,"complete":complete}]
+            }))
+            .unwrap(),
+        );
+        let out = job::plan(&conn, &ov, &req, &|_| {});
+        if !complete {
+            assert!(out.is_err());
+            continue;
+        }
+        let out = out.unwrap();
+        let ed = Editor::open(&conn, &ov, &req, None).unwrap();
+        let saved = ed.save(&out.plan, out.notes).unwrap();
+        assert_eq!(ed.simulate(&saved.plan, &Names::new("enUS")).errors, 0);
+        let steps: Vec<_> = saved.route.steps.iter().filter(|s| s.quest == Some(92401)).collect();
+        assert_eq!(steps.len(), 1);
+        assert_eq!(steps[0].kind, StepKind::TurnIn);
+        assert_eq!(steps[0].target.as_ref().unwrap().id, 250686);
+    }
+}
+
+#[test]
+fn warlords_command_starts_in_kargath_before_lower_spire() {
+    let conn = database_of("forever");
+    let (ov, req) = setup("warrior", 57, &[4903]);
+    let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+    let steps = &out.route.steps;
+    let start = steps
+        .iter()
+        .position(|s| s.quest == Some(4903) && s.kind == StepKind::Accept)
+        .unwrap();
+    assert!(start < steps.iter().position(|s| s.kind == StepKind::Dungeon).unwrap());
+    assert_eq!(steps[start].target.as_ref().unwrap().id, 9077);
+    assert_eq!(steps[start].zone_id, Some(3));
+    assert!(!steps[start].inside && steps[start].text.contains("dialogue"));
+    let lua = job::guides_lua(&conn, &ov, Edition::Forever, vec![(out.route, 1, 1)]).unwrap();
+    assert!(lua.contains("Goretooth") && lua.contains("dialogue"));
+}
+
+#[test]
+fn grim_message_uses_a_full_stack_of_skulls_before_the_pike() {
+    let conn = database_of("forever");
+    let (ov, req) = setup("rogue", 43, &[2932]);
+    let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+    let mut objectives = out
+        .route
+        .steps
+        .iter()
+        .filter(|s| s.quest == Some(2932) && s.kind == StepKind::Objective);
+    assert!(objectives.next().unwrap().text.contains("Skull x20"));
+    assert!(objectives.next().unwrap().text.contains("laden pike"));
+}
+
+#[test]
+fn shaman_preparation_precedes_scholomance() {
+    let conn = database_of("forever");
+    let (ov, req) = setup("shaman", 58, &[8258]);
+    let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+    let steps = &out.route.steps;
+    let scholo = steps
+        .iter()
+        .position(|s| s.kind == StepKind::Dungeon && s.target.as_ref().unwrap().id == 2057)
+        .unwrap();
+    let index = |quest, kind| {
+        steps
+            .iter()
+            .position(|s| s.quest == Some(quest) && s.kind == kind)
+            .unwrap()
+    };
+    assert!(index(7667, StepKind::TurnIn) < index(8258, StepKind::Accept));
+    assert!(index(8258, StepKind::Accept) < scholo && scholo < index(8258, StepKind::TurnIn));
+    assert!(steps[scholo].text.contains("Divination Scryer"));
+    assert!(
+        steps[..scholo]
+            .iter()
+            .any(|s| s.text.contains("Pristine Black Diamond"))
+    );
+}
+
+#[test]
+fn an_optional_scholo_errand_appears_early_only_for_shamans() {
+    let conn = database_of("forever");
+    let steps = [
+        RouteStep::Dungeon { dungeon: 1583 },
+        RouteStep::Dungeon { dungeon: 2057 },
+    ];
+    for class in ["shaman", "warrior"] {
+        let (ov, mut req) = setup(class, 58, &[]);
+        req.start = Some(
+            serde_json::from_value(json!({
+                "level":58,"position":{"map":1418,"x":5.8,"y":47.7}
+            }))
+            .unwrap(),
+        );
+        let ed = Editor::open(&conn, &ov, &req, None).unwrap();
+        let replay = ed.simulate(&steps, &Names::default());
+        assert_eq!(replay.errors, 0, "{replay:?}");
+        let first = &replay.steps[0].line.as_ref().unwrap().text;
+        assert_eq!(first.contains("Pristine Black Diamond"), class == "shaman");
+        let saved = ed.save(&steps, vec![]).unwrap();
+        let lua = job::guides_lua(&conn, &ov, Edition::Forever, vec![(saved.route, 1, 1)]).unwrap();
+        assert_eq!(lua.contains("Pristine Black Diamond"), class == "shaman");
+    }
+}
+
+#[test]
+fn cooking_milestones_do_not_bypass_a_required_artisan_unlock() {
+    let conn = database_of("forever");
+    let (ov, mut req) = setup("shaman", 58, &[]);
+    req.professions = serde_json::from_value(json!([{"key":"cooking","target":300,"milestones":[[55,285]]}])).unwrap();
+    for required in [false, true] {
+        if required {
+            req.required_quests = serde_json::from_value(json!([6610, 8307])).unwrap();
+        }
+        let ed = Editor::open(&conn, &ov, &req, None).unwrap();
+        let replay = ed.simulate(&[RouteStep::Accept { quest: 8307 }], &Names::default());
+        assert_eq!(replay.errors != 0, required, "{replay:?}");
+    }
+}

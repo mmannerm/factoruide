@@ -63,7 +63,7 @@ fn every_thing_done_is_a_step_of_its_own() {
         let kind = match step {
             RouteStep::Annotated { .. } => panic!("fixture has no annotations"),
             RouteStep::Accept { .. } => StepKind::Accept,
-            RouteStep::Objective { .. } => StepKind::Objective,
+            RouteStep::Objective { .. } | RouteStep::Mail { .. } => StepKind::Objective,
             RouteStep::TurnIn { .. } => StepKind::TurnIn,
             RouteStep::FlightMaster { .. } => StepKind::FlightMaster,
             RouteStep::Bind { .. } => StepKind::Bind,
