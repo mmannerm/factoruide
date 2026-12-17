@@ -28,6 +28,9 @@ const WARLOCK: i64 = 9;
 // droppers do not make them generic trade goods collected by arbitrary kills.
 pub(super) const UNSTABLE_MOTE: i64 = 274964;
 
+// Connery's treasure is the sole source of the Document Box for State Secrets.
+pub(super) const DOCUMENT_BOX: i64 = 274041;
+
 /// An auction house: where it is (middle of its auctioneers, zone), its auctioneers (ID, name).
 type AuctionHouse = (Pos, i64, Vec<(i64, String)>);
 
@@ -173,7 +176,11 @@ impl QuestBuilder<'_> {
         };
         let common = target != UNSTABLE_MOTE
             && places.vendors.is_empty()
-            && places.sources.iter().filter(|(t, _)| *t == SourceKind::Npc).count() >= self.params.common_item_sources;
+            && (places.sources.iter().filter(|(t, _)| *t == SourceKind::Npc).count()
+                >= self.params.common_item_sources
+                || self.profile.quest_overrides.iter().any(|q| {
+                    q.id == quest.row.id && q.gather_items.as_ref().is_some_and(|items| items.contains(&target))
+                }));
         let objective = if common {
             Self::common_loot(at(quest.anchor, quest.zone), &text, count, self.params.common_item_time)
         } else if let Some((pos, zone, _)) = best_cluster(objects, Some(&quest.anchor)) {
@@ -329,7 +336,13 @@ impl QuestBuilder<'_> {
             });
         }
         let name = self.sources.entities.name(EntityKind::Item, item);
-        let at = givers.iter().find_map(|g| self.ender(*g))?;
+        // State Secrets opens after taking the box. Check it at the chosen recipient
+        // instead of making another trip to the emptied Westfall trunk.
+        let at = if item == DOCUMENT_BOX {
+            self.ender(quest.row.id)
+        } else {
+            givers.iter().find_map(|g| self.ender(*g))
+        }?;
         Some(Objective {
             handed_by: givers,
             ..Objective::plain(

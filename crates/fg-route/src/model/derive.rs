@@ -96,6 +96,24 @@ pub(crate) fn settle(
         q.late_unlock = knowledge.class_quests.contains(&q.id)
             && !profile.within_levels(q.level, q.min_level, params.max_quest_above);
     }
+    // Plan an eligible class errand with a requested visit, including the
+    // hand-in if the run itself reaches the level cap. Keep custom selections.
+    if !profile.objective_guide() {
+        for def in &profile.dungeons {
+            let Some(prep) = &def.prepare else { continue };
+            if params.forced_dungeons.contains(&def.area)
+                && !profile.completed_quests.contains(&prep.quest)
+                && let Some(q) = quests.iter_mut().find(|q| q.id == prep.quest)
+                && q.min_level <= profile.to_level
+                && (profile.default_class_quests
+                    || knowledge.logged.contains(&q.id)
+                    || q.pre_any.iter().any(|id| knowledge.logged.contains(id)))
+            {
+                q.mandatory = true;
+                q.zone_forced = true;
+            }
+        }
+    }
     let released = super::settle_quests(quests, dungeons, params, &knowledge.prerequisites, profile);
     skipped.extend(
         (released.into_iter()).map(|(id, name)| (id, name, "a quest it needs first cannot be planned".to_owned())),

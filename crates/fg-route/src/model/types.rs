@@ -18,6 +18,8 @@ pub struct Profile {
     /// Names of the class requirements the guide includes (`ClassRequirement::name`, or the name
     /// of one of its quests: the guides saved before the requirements).
     pub required_class_quests: Vec<String>,
+    /// Include optional class errands on planned dungeon visits.
+    pub default_class_quests: bool,
     /// The class requirements of every class of the group (`m_class_requirement`): those of
     /// `required_class_quests` are `selected`.
     pub class_requirements: Vec<ClassRequirement>,
@@ -838,6 +840,8 @@ pub struct QuestOverride {
     pub buy_before_pickup: Option<i64>,
     /// Purchase these objectives from a vendor or auction instead of incidental drops.
     pub buy_items: Option<Vec<i64>>,
+    /// Trade goods to bring to the giver, without assuming a gathering profession.
+    pub gather_items: Option<Vec<i64>>,
     /// Steal the item from this NPC, preserving the faction's reputation.
     pub pickpocket: Option<i64>,
     pub pre_all: Option<Vec<i64>>,
@@ -1064,6 +1068,8 @@ pub struct DungeonDef {
     pub access: Option<String>,
     /// A class quest to prepare in advance, if it is available to this character.
     pub prepare: Option<DungeonPreparation>,
+    /// A conversation to finish on entry, before the group moves on.
+    pub entry_quest: Option<i64>,
     pub area: i64,
     pub name: Option<String>,
     pub entrance: Option<crate::world::ZonePoint>,

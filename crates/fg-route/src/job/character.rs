@@ -130,6 +130,7 @@ pub(crate) fn character(conn: &Connection, overrides: &Overrides, req: &PlanRequ
         from_level,
         to_level,
         required_class_quests,
+        default_class_quests: req.required_class_quests.is_none(),
         class_requirements,
         required_quests: vec![],
         completed_quests,

@@ -1025,6 +1025,7 @@ pub fn profile(faction: Faction, from: i64, to: i64) -> Profile {
         from_level: from,
         to_level: to,
         required_class_quests: Vec::new(),
+        default_class_quests: false,
         quest_overrides: Vec::new(),
         object_locations: Vec::new(),
         required_quests: Vec::new(),

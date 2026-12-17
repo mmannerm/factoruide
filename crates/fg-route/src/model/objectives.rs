@@ -475,13 +475,16 @@ impl QuestBuilder<'_> {
             .and_then(|s| self.sources.dungeon_by_area.get(&s).copied());
         let kind = *kind;
         let d = match kind {
-            // Someone to talk to who lives outside only (Earthen Echo's Muln Earthfury, in Mulgore):
-            // talked to there, the quest filed under a dungeon or not.
-            ObjectiveKind::Talk
+            // Use the actual outdoor spawn for a conversation or object, even when the
+            // quest starts in a dungeon (the Loose Floorboard in Moonbrook after Alcaz).
+            ObjectiveKind::Talk | ObjectiveKind::Object
                 if self.has_points(kind.entity(), target) && self.dungeon_of(kind.entity(), target).is_none() =>
             {
                 None
             }
+            // State Secrets consumes an earlier quest reward, even though it is filed
+            // under Alcaz Prison. Keep the reward dependency through get_item.
+            ObjectiveKind::Item if target == super::item::DOCUMENT_BOX => None,
             ObjectiveKind::Creature
             | ObjectiveKind::KillCredit
             | ObjectiveKind::Talk

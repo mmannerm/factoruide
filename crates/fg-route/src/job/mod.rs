@@ -182,6 +182,7 @@ pub(crate) fn plan_prepared(
     let best = planner.merge_visits(&best).map_or(best, |(merged, _)| merged);
     let best = planner.tidy(&best).map_or(best, |(tidied, _)| tidied);
     let best = planner.route_together(best);
+    let best = planner.entry_quests(best);
     planner.validate_required(&best)?;
     let route = export::build(&planner, &prepared.profile, &best);
     for missing in planner.missing_class_quests(&best) {

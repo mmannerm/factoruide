@@ -16,6 +16,8 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 
 ### Guides
 
+- Leveling guides keep active prerequisites for required quests until the fights are in reach.
+- Forever guides take Connery’s treasure to Booty Bay, finish Ever After on entry to Blackrock Depths, and prepare for Darkreaver before a planned Scholomance run with default Shaman class quests.
 - Forever guides show rogue letters, quest item trades and dungeon preparation in order, with outdoor work kept outside the instance.
 - Classic, TBC and Forever guides account for outdoor dungeon errands. Saved routes that rely on a second visit or unavailable elite fights may need replanning.
 - Completed quests can still be handed in when their exploration spot is unknown.

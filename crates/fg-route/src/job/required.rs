@@ -90,6 +90,31 @@ pub(super) fn resolve(
             out.push(QuestRequirement { id: selected, window });
         }
     }
+    // Dropping Connery's quest strands the player outside a cleared Alcaz. Finish
+    // the held chain with Rix unless the player chose another State Secrets turn-in.
+    // Never send a party member back to the prison just to pick it up.
+    let holding_treasure = |start: &super::StartState| start.log.iter().any(|q| q.id.0 == 96337);
+    if params.edition == crate::xp::Edition::Forever
+        && !profile.objective_guide()
+        && request.start.as_ref().is_some_and(holding_treasure)
+        && request.mates.iter().all(holding_treasure)
+        && !profile.completed_quests.contains(&96337)
+        && !params.excluded_quests.contains(&96337)
+        && !params.excluded_zones.contains(&40)
+        && !out.iter().any(|q| matches!(q.id, 96376 | 96377 | 96379))
+    {
+        let id = if params.excluded_quests.contains(&96379) || params.excluded_zones.contains(&33) {
+            96337
+        } else {
+            96379
+        };
+        if !out.iter().any(|q| q.id == id) {
+            out.push(QuestRequirement {
+                id,
+                window: CompletionWindow::default(),
+            });
+        }
+    }
     Ok(out)
 }
 
