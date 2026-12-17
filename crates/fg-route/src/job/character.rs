@@ -108,10 +108,10 @@ pub(crate) fn character(conn: &Connection, overrides: &Overrides, req: &PlanRequ
             }
         }
     }
-    let required_class_quests = if objectives.is_empty() {
+    let (required_class_quests, default_class_quests) = if objectives.is_empty() {
         required_class_quests(&super::options::class_quests(conn, overrides)?, req, &class, &group)
     } else {
-        Vec::new()
+        (Vec::new(), false)
     };
     let class_ids: Vec<i64> = std::iter::once(class_id)
         .chain(mates.iter().map(|m| m.class_id))
@@ -130,6 +130,7 @@ pub(crate) fn character(conn: &Connection, overrides: &Overrides, req: &PlanRequ
         from_level,
         to_level,
         required_class_quests,
+        default_class_quests,
         class_requirements,
         required_quests: vec![],
         completed_quests,
@@ -265,11 +266,11 @@ fn required_class_quests(
     req: &PlanRequest,
     class: &str,
     group: &[String],
-) -> Vec<String> {
-    let mut quests = req
-        .required_class_quests
-        .clone()
-        .unwrap_or_else(|| defaults.get(class).cloned().unwrap_or_default());
+) -> (Vec<String>, bool) {
+    // The app and CLI can send the default selection explicitly, in any order.
+    let configured = defaults.get(class).map_or(&[][..], Vec::as_slice);
+    let mut quests = req.required_class_quests.clone().unwrap_or_else(|| configured.to_vec());
+    let use_defaults = configured.iter().all(|q| quests.contains(q)) && quests.iter().all(|q| configured.contains(q));
     for name in group {
         for q in defaults.get(name).into_iter().flatten() {
             if !quests.contains(q) {
@@ -277,7 +278,7 @@ fn required_class_quests(
             }
         }
     }
-    quests
+    (quests, use_defaults)
 }
 
 #[cfg(test)]

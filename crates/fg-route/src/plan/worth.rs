@@ -225,7 +225,9 @@ impl Worth<'_> {
     /// weighs a quest to take.
     pub(crate) fn finish_worth_it(&self, s: &State, i: u32) -> bool {
         let q = self.quest(i);
-        if self.model.levels_ignored {
+        // A logged prerequisite may still be too hard next level. Dropping it
+        // also loses its required follow-ups, even if the fight is doable later.
+        if q.required || self.model.levels_ignored {
             return q.mandatory;
         }
         let level = s.level;

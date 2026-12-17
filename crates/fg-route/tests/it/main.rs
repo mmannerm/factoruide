@@ -8,6 +8,7 @@ mod addon;
 mod class_unlocks;
 mod common;
 mod completion;
+mod connery;
 mod cooking;
 mod data_corrections;
 mod draft;

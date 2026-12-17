@@ -8,6 +8,42 @@ use super::state::{Kind, Stop};
 const BACK: usize = 40;
 
 impl Planner<'_> {
+    /// The optimizer treats every stop inside a dungeon as the same place.
+    /// Keep the entrance conversation together before the group moves on.
+    pub(crate) fn entry_quests(&self, mut route: Vec<Stop>) -> Vec<Stop> {
+        for def in &self.profile.dungeons {
+            let Some(&i) = def.entry_quest.and_then(|id| self.model.index.get(&id)) else {
+                continue;
+            };
+            let quest = &self.model.quests[i];
+            let Some(d) = quest.start_dungeon else { continue };
+            if self.model.dungeons[d].area != def.area
+                || !quest.objectives.is_empty()
+                || self.model.initial.turned.contains(&i)
+            {
+                continue;
+            }
+            let mut candidate = route.clone();
+            candidate.retain(|s| !s.is_quest() || s.index as usize != i);
+            let Some(at) = candidate.iter().position(|&s| self.places().usual_inside(s) == Some(d)) else {
+                continue;
+            };
+            // The first interior action can also enter the dungeon implicitly.
+            let at = at + usize::from(candidate[at].kind == Kind::Dungeon);
+            candidate.insert(at, Stop::quest(i as u32, Kind::TurnIn));
+            if !self.model.initial.accepted.contains(&i) {
+                candidate.insert(at, Stop::quest(i as u32, Kind::Accept));
+            }
+            if candidate != route
+                && self.end_of(&candidate).is_some_and(|end| end.turned.contains(&i))
+                && self.validate_required(&candidate).is_ok()
+            {
+                route = candidate;
+            }
+        }
+        route
+    }
+
     /// `route` with each stop done at the first visit of its place among the `BACK` stops before
     /// it, when the route went elsewhere in between (within `tidy_radius` of the stop is its
     /// place) and it costs at most `tidy_slack` seconds: the search sees no gain in it, the

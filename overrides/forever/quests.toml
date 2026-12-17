@@ -181,6 +181,20 @@ turn_in_after = [93394]
 id = 1950
 interactions = [{ npc = 6626, text = "Target the chicken Plucky Johnson, use /beckon, then talk to him in human form to learn the secret phrase", conversation = true }]
 
+# The treasure is reached from the Moonbrook inn. The chest rewards the
+# Document Box needed for State Secrets, despite its substantial vendor price.
+# https://wowfwiki.com/wiki/More_Valuable_Than_Gold
+# https://wowfwiki.com/wiki/State_Secrets
+[[quest]]
+id = 96337
+allow_log_only = true
+events = [{ objective = 1, text = "Go upstairs in Moonbrook's inn. In the middle room, use the Loose Floorboard behind the chest to find Connery's Trunk." }]
+turnin_note = "Keep the Document Box for State Secrets. Do not sell it."
+
+[[quest]]
+id = 96379
+pickup_text = "Take State Secrets from Rix Xizzix by the auction house in Booty Bay."
+
 # The Rugged Traveler is on a hidden ledge inside Blackrock Depths.
 # https://warcraft.wiki.gg/wiki/Ever_After
 [[quest]]
@@ -218,11 +232,12 @@ dungeon_prep = "For Commander Gor'shak, get the Prison Cell Key from High Interr
 # https://www.wowhead.com/forever/quest=8258/the-darkreaver-menace
 [[quest]]
 id = 7667
+gather_items = [12800, 18335]
 pickup_text = "Accept Material Assistance from Sagorne Creststrider in Orgrimmar. Bring him 1 Azerothian Diamond and 1 Pristine Black Diamond before heading to Scholomance."
-turnin_note = "Take The Darkreaver Menace here and check your bags for the Divination Scryer before leaving."
 
 [[quest]]
 id = 8258
+pickup_text = "Take The Darkreaver Menace from Sagorne in Orgrimmar. Check your bags for the Divination Scryer before leaving."
 dungeon_prep = "Use the Divination Scryer in the Great Ossuary basement, defeat the spirits and Death Knight Darkreaver, and loot his head for Sagorne in Orgrimmar."
 
 # https://www.wowhead.com/forever/quest=6610/clamlette-surprise

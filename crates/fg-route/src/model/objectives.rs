@@ -458,11 +458,9 @@ impl QuestBuilder<'_> {
         }
     }
 
-    /// Objectives inside a dungeon are done by running it with a group. A quest filed under a
-    /// dungeon is done there, even when its mob or object is also placed outside (the sources put
-    /// some dungeon mobs at the entrance, or in the mine before the instance); otherwise only
-    /// targets that live nowhere else. An item sourced exclusively in the open world is
-    /// collected normally unless it is just outside the dungeon's entrance.
+    /// A dungeon quest's kills belong to the run even when a mob also spawns outside.
+    /// Conversations and objects found only outdoors stay at their actual locations.
+    /// Items sourced just outside the entrance can be collected with the group.
     fn inside_dungeon(&self, quest: &QuestContext<'_>, row: &ObjectiveRow) -> Option<Objective> {
         let (kind, target, text, _, amount) = row;
         let target = target.unwrap_or(0);
@@ -475,13 +473,16 @@ impl QuestBuilder<'_> {
             .and_then(|s| self.sources.dungeon_by_area.get(&s).copied());
         let kind = *kind;
         let d = match kind {
-            // Someone to talk to who lives outside only (Earthen Echo's Muln Earthfury, in Mulgore):
-            // talked to there, the quest filed under a dungeon or not.
-            ObjectiveKind::Talk
+            // Use the actual outdoor spawn for a conversation or object, even when the
+            // quest starts in a dungeon (the Loose Floorboard in Moonbrook after Alcaz).
+            ObjectiveKind::Talk | ObjectiveKind::Object
                 if self.has_points(kind.entity(), target) && self.dungeon_of(kind.entity(), target).is_none() =>
             {
                 None
             }
+            // State Secrets consumes an earlier quest reward, even though it is filed
+            // under Alcaz Prison. Keep the reward dependency through get_item.
+            ObjectiveKind::Item if target == super::item::DOCUMENT_BOX => None,
             ObjectiveKind::Creature
             | ObjectiveKind::KillCredit
             | ObjectiveKind::Talk

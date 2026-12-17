@@ -1448,11 +1448,10 @@ impl Planner<'_> {
 
     /// Whether the run of dungeon `d` waits for a quest of it the route must do (a dungeon forced
     /// with its quests) and has not taken yet, its chain under way: entered once, the dungeon
-    /// would leave it undone. Leveling routes wait only below the dungeon's last level.
-    /// Objective guides also wait at the cap while an outside prerequisite can progress.
+    /// would leave it undone. At the cap, wait only while preparation can progress.
     fn waits_for_quests(&self, s: &State, d: usize) -> bool {
         let dungeon = &self.model.dungeons[d];
-        if self.model.levels_ignored && s.level == dungeon.max_level {
+        if s.level == dungeon.max_level && (self.model.levels_ignored || s.level == self.rules().max_level) {
             return self.toward_waited_quest(s, d).is_some();
         }
         s.level < dungeon.max_level

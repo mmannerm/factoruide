@@ -48,6 +48,7 @@ levels = [55, 60]
 # https://warcraft.wiki.gg/wiki/Instance_attunement_(Classic)
 [[dungeon]]
 area = 1584
+entry_quest = 82062 # Ever After
 access = "For the locked shortcuts in Blackrock Depths, arrange a Shadowforge Key or a party member who can open the doors. Dark Iron Legacy awards the key."
 
 [[dungeon]]
