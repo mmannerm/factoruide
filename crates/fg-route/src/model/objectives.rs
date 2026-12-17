@@ -458,11 +458,9 @@ impl QuestBuilder<'_> {
         }
     }
 
-    /// Objectives inside a dungeon are done by running it with a group. A quest filed under a
-    /// dungeon is done there, even when its mob or object is also placed outside (the sources put
-    /// some dungeon mobs at the entrance, or in the mine before the instance); otherwise only
-    /// targets that live nowhere else. An item sourced exclusively in the open world is
-    /// collected normally unless it is just outside the dungeon's entrance.
+    /// A dungeon quest's kills belong to the run even when a mob also spawns outside.
+    /// Conversations and objects found only outdoors stay at their actual locations.
+    /// Items sourced just outside the entrance can be collected with the group.
     fn inside_dungeon(&self, quest: &QuestContext<'_>, row: &ObjectiveRow) -> Option<Objective> {
         let (kind, target, text, _, amount) = row;
         let target = target.unwrap_or(0);

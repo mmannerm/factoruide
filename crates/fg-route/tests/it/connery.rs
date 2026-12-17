@@ -28,8 +28,15 @@ fn held_treasure() -> (Overrides, PlanRequest) {
 #[test]
 fn leveling_keeps_the_held_treasure_and_respects_the_chosen_recipient() {
     let conn = database_of("forever");
-    let (ov, mut req) = held_treasure();
+    let (mut ov, mut req) = held_treasure();
+    ov.params.excluded_dungeons.clear();
     let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+    assert!(
+        !out.route
+            .steps
+            .iter()
+            .any(|s| s.kind == StepKind::Dungeon && s.target.as_ref().unwrap().id == 16620)
+    );
     let turned: Vec<_> = out
         .route
         .steps

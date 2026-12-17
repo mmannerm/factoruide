@@ -107,7 +107,9 @@ pub(crate) fn settle(
                 && q.min_level <= profile.to_level
                 && (profile.default_class_quests
                     || knowledge.logged.contains(&q.id)
-                    || q.pre_any.iter().any(|id| knowledge.logged.contains(id)))
+                    || q.dependencies()
+                        .chain(&q.pre_any)
+                        .any(|id| knowledge.logged.contains(id)))
             {
                 q.mandatory = true;
                 q.zone_forced = true;

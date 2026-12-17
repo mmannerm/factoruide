@@ -1,7 +1,7 @@
 //! Recorded turn-ins and work outside an instance survive route and editor export.
 use crate::common::{database_of, repo};
 use fg_route::export::StepKind;
-use fg_route::job::{self, Editor, Overrides, PlanRequest, RequiredQuest, RouteStep};
+use fg_route::job::{self, Editor, Overrides, PlanOutcome, PlanRequest, RequiredQuest, RouteStep};
 use fg_route::model::{GuideObjective, Names};
 use fg_route::xp::Edition;
 use serde_json::json;
@@ -79,6 +79,33 @@ fn grim_message_uses_a_full_stack_of_skulls_before_the_pike() {
     assert!(objectives.next().unwrap().text.contains("laden pike"));
 }
 
+fn saved_dungeon_guide(
+    conn: &rusqlite::Connection,
+    ov: &Overrides,
+    req: &PlanRequest,
+    out: &PlanOutcome,
+    ids: &[i64],
+) -> String {
+    let editor = Editor::open(conn, ov, req, None).unwrap();
+    let saved = editor.save(&out.plan, out.notes.clone()).unwrap();
+    let reopened = PlanOutcome::from_value(serde_json::to_value(saved).unwrap()).unwrap();
+    let mut editor = Editor::open(conn, ov, req, None).unwrap();
+    let (plan, _) = editor.annotated_steps(&reopened).unwrap();
+    assert_eq!(editor.simulate(&plan, &Names::default()).errors, 0);
+    let saved = editor.save(&plan, reopened.notes).unwrap();
+    let order = |guide: &PlanOutcome| {
+        guide
+            .route
+            .steps
+            .iter()
+            .filter(|s| s.kind == StepKind::Dungeon || s.quest.is_some_and(|q| ids.contains(&q)))
+            .map(|s| (s.kind, s.quest, s.target.as_ref().map(|t| t.id)))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(order(&saved), order(out));
+    job::guides_lua(conn, ov, Edition::Forever, vec![(saved.route, 1, 1)]).unwrap()
+}
+
 #[test]
 fn logged_outdoor_prerequisites_unlock_one_blackrock_depths_visit() {
     let conn = database_of("forever");
@@ -122,6 +149,8 @@ fn logged_outdoor_prerequisites_unlock_one_blackrock_depths_visit() {
         let objective = at(q, StepKind::Objective);
         assert!(steps[objective].inside && entry < objective && objective < at(q, StepKind::TurnIn));
     }
+    let lua = saved_dungeon_guide(&conn, &ov, &req, &out, &[3906, 3907, 4061, 4062, 4063, 7201, 82062]);
+    assert!(lua.contains("Overmaster Pyron") && lua.contains("Ever After") && lua.contains("The Last Element"));
 }
 
 #[test]
@@ -139,7 +168,9 @@ fn a_planned_clear_can_include_darkreaver_from_level_57() {
     // A custom class selection can leave the optional visit at its ordinary level.
     let prepared = job::prepare(&conn, &ov, &req, &|_| {}).unwrap();
     assert!(!prepared.model.quests[prepared.model.index[&8258]].mandatory);
-    req.required_class_quests = None;
+    let mut defaults = job::class_quests(&conn, &ov).unwrap()["shaman"].clone();
+    defaults.reverse();
+    req.required_class_quests = Some(defaults);
     let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
     let steps = &out.route.steps;
     let entry = steps.iter().position(|s| s.kind == StepKind::Dungeon).unwrap();
@@ -155,6 +186,44 @@ fn a_planned_clear_can_include_darkreaver_from_level_57() {
             && s.zone_id == Some(1637)
             && s.target.as_ref().is_some_and(|t| t.id == item)));
     }
+    assert!(
+        steps[entry..]
+            .iter()
+            .any(|s| s.quest == Some(8258) && s.kind == StepKind::TurnIn)
+    );
+    let lua = saved_dungeon_guide(&conn, &ov, &req, &out, &[7667, 8258]);
+    assert!(lua.contains("Pristine Black Diamond") && lua.contains("Divination Scryer"));
+}
+
+#[test]
+fn material_assistance_in_the_log_keeps_the_chain_with_custom_class_quests() {
+    let conn = database_of("forever");
+    let (mut ov, mut req) = setup("shaman", 58, &[]);
+    ov.params.dungeons = false;
+    ov.params.forced_dungeons = vec![2057];
+    req.start = Some(
+        serde_json::from_value(json!({
+            "level":58, "position":{"map":1446,"x":52.0,"y":28.0},
+            "log":[{"id":7667,"complete":true}]
+        }))
+        .unwrap(),
+    );
+    let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+    let steps = &out.route.steps;
+    assert_eq!(
+        steps
+            .iter()
+            .filter(|s| s.quest == Some(7667))
+            .map(|s| s.kind)
+            .collect::<Vec<_>>(),
+        [StepKind::TurnIn]
+    );
+    let entry = steps.iter().position(|s| s.kind == StepKind::Dungeon).unwrap();
+    assert!(
+        steps[..entry]
+            .iter()
+            .any(|s| s.quest == Some(8258) && s.kind == StepKind::Accept)
+    );
     assert!(
         steps[entry..]
             .iter()
