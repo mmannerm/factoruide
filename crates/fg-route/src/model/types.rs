@@ -652,6 +652,8 @@ pub struct Quest {
     /// The standing it asks for before it is offered: Faction ID and points from Neutral's
     /// bottom (Friendly 3000).
     pub required_reputation: Option<(i64, f64)>,
+    /// Minimum standing needed to hand it in, including when already in the log.
+    pub turn_in_reputation: Option<(i64, f64)>,
     /// Strict reputation ceiling at pickup; never gates an already accepted quest.
     pub reputation_below: Option<ReputationCeiling>,
     /// The members of the group it is for (race and class), a bit each: the character's 1.
@@ -659,6 +661,16 @@ pub struct Quest {
 }
 
 impl Quest {
+    /// The standing needed at this stop. An item can start a quest before its
+    /// recipient is willing to talk to the character.
+    pub fn reputation_gate(&self, at_turn_in: bool) -> Option<(i64, f64)> {
+        if at_turn_in {
+            self.turn_in_reputation
+        } else {
+            self.required_reputation
+        }
+    }
+
     /// All mandatory dependencies, whether needed at pickup or at turn-in.
     pub fn dependencies(&self) -> impl Iterator<Item = &i64> {
         self.pre_all.iter().chain(&self.turn_in_after)
@@ -828,6 +840,8 @@ pub struct QuestOverride {
     pub available: Option<bool>,
     /// Minimum pickup level, including a quest-starting item's requirement.
     pub min_level: Option<i64>,
+    /// Minimum standing at pickup or delivery, counted from the bottom of Neutral.
+    pub required_reputation: Option<ReputationGate>,
     /// Strict reputation ceiling at pickup, counted from the bottom of Neutral.
     pub reputation_below: Option<ReputationCeiling>,
     /// An item that starts the quest; its existing loot sources still apply.
@@ -868,6 +882,16 @@ pub struct QuestOverride {
     pub objectives: Option<Vec<QuestObjective>>,
     /// Quest-local summoned events, retaining source objective slots and credit.
     pub events: Option<Vec<QuestEvent>>,
+}
+
+/// The standing a quest asks for: points from Neutral's bottom (Friendly 3000, Honored 9000).
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReputationGate {
+    pub faction: i64,
+    pub min: i64,
+    #[serde(default)]
+    pub at_turn_in: bool,
 }
 
 /// A quest available only while a faction's standing is strictly below the given value.

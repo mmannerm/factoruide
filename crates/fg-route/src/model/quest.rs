@@ -42,6 +42,7 @@ impl QuestBuilder<'_> {
         };
         let (start_guard, end_guard) = (guard(&givers.starts), guard(&givers.ends));
         let zone_forced = self.zone_forced(r, &givers, &objectives);
+        let standing = r.rep.filter(|&f| f != 0).map(|f| (f, r.rep_min.unwrap_or(0) as f64));
         // A quest such as Vorrel's Revenge needs the run only to meet its giver.
         let start_dungeon = givers.start_dungeon.or_else(|| {
             givers.starts[0]
@@ -138,7 +139,8 @@ impl QuestBuilder<'_> {
                 .map(|(f, v)| (f, v as f64 * self.profile.reputation_rate()))
                 .collect(),
             reputation_below: self.reputation_ceiling(r.id),
-            required_reputation: r.rep.filter(|&f| f != 0).map(|f| (f, r.rep_min.unwrap_or(0) as f64)),
+            required_reputation: standing.filter(|_| !r.rep_at_turn_in),
+            turn_in_reputation: standing.filter(|_| r.rep_at_turn_in),
             // A profession quest is for those leveling the profession.
             members: self.profile.members_of(r.races, r.classes)
                 & skill
@@ -157,6 +159,11 @@ impl QuestBuilder<'_> {
                 .is_some_and(|area| self.profile.objectives.contains(&super::GuideObjective::Dungeon(area)))
                 || (super::zone_objective_row(self.sources, self.profile, r)
                     && !objectives.iter().any(|o| o.dungeon_of().is_some()));
+        }
+        // Keep an accepted Broken Alliances on a leveling route if its elite fights are
+        // allowed. Otherwise the optimizer can abandon it as the dragons turn gray.
+        if self.params.edition == crate::xp::Edition::Forever && r.id == 793 && self.in_log(r, false) {
+            return true;
         }
         let zones = &self.params.forced_zones;
         if zones.is_empty()

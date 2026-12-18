@@ -75,6 +75,7 @@ export const KINDS: Record<RouteStep["kind"], { css: string; label: string }> = 
   sell: { css: "train", label: "Vendeur" },
   abandon: { css: "abandon", label: "Abandonner" },
   grind: { css: "grind", label: "Farmer" },
+  grind_reputation: { css: "grind", label: "Farmer" },
   grind_to: { css: "grind", label: "Farmer" },
 };
 
@@ -133,6 +134,8 @@ export function useNames(catalog: EditCatalog | undefined) {
           return t("Abandonner {quest}", { quest: quest(s.quest) });
         case "grind":
           return t("Tuer {n} mobs dans le coin", { n: s.mobs });
+        case "grind_reputation":
+          return quest(s.for_quest);
         case "grind_to":
           return t("Farmer jusqu'au niveau {level}", { level: s.level });
       }

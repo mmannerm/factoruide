@@ -132,6 +132,7 @@ local changed = { completed = true, reputation = true, spells = true }
 local CHANGED_BY = {
     QUEST_TURNED_IN = "completed",
     CHAT_MSG_COMBAT_FACTION_CHANGE = "reputation",
+    UPDATE_FACTION = "reputation",
     SPELLS_CHANGED = "spells",
 }
 for event, part in pairs(CHANGED_BY) do

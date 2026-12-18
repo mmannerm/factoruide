@@ -5,6 +5,7 @@
 mod abilities;
 mod acquisition;
 mod addon;
+mod broken_alliances;
 mod class_unlocks;
 mod common;
 mod completion;

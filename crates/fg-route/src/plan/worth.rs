@@ -185,7 +185,8 @@ impl Worth<'_> {
     /// (`Simulator::grind_reputation`): their time and the XP they give, (0, 0) with the
     /// standing.
     fn reputation_grind(&self, s: &State, i: u32, level: i64) -> (f64, f64) {
-        let Some((faction, min)) = self.quest(i).required_reputation else {
+        let q = self.quest(i);
+        let Some((faction, min)) = q.required_reputation.or(q.turn_in_reputation) else {
             return (0.0, 0.0);
         };
         let Some(k) = self.model.followed_index(self.params, faction) else {
@@ -199,11 +200,11 @@ impl Worth<'_> {
             return (f64::INFINITY, 0.0);
         }
         let camps = self.model.reputation_camps.get(&faction).map_or(&[][..], Vec::as_slice);
-        let Some(camp) =
-            (camps.iter().filter(|c| c.gain.cap >= min)).max_by(|a, b| a.gain.value.total_cmp(&b.gain.value))
-        else {
+        let reach = self.params.reach(level, s.might());
+        let Some((i, _)) = crate::model::reputation::nearest(camps, min, &s.pos, reach) else {
             return (f64::INFINITY, 0.0);
         };
+        let camp = &camps[i];
         let kills = (missing / camp.gain.value).ceil();
         let rules = self.growth.rules();
         let content = xp::content_at(s.pos.continent, s.pos.zone);

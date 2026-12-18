@@ -6,6 +6,8 @@ under Unreleased; `scripts/release.sh` gives them the release's version.
 
 ## Unreleased
 
+- Profiles check Timbermaw Hold standing directly when the reputation panel omits it.
+
 - WoW Forever: guides and party updates recognize full names on clients that identify characters by ruleset.
 
 - WoW Forever characters sharing a first name now keep separate guides, progress and profiles by surname.

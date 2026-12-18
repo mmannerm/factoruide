@@ -1,7 +1,8 @@
 //! Timbermaw's Neutral pickup gate now comes from the bundled Forever database.
 
 use crate::common::{database_of, repo};
-use fg_route::job::{self, Overrides, PlanRequest, Standing, StartState};
+use fg_route::job::{self, Editor, Overrides, PlanRequest, RouteStep, Standing, StartState};
+use fg_route::model::{GuideObjective, Names};
 use fg_route::plan::{Event, Kind, Planner, Stop};
 use fg_route::xp::Edition;
 
@@ -69,14 +70,131 @@ fn timbermaw_quest_grinds_before_pickup_only_below_neutral() {
             .enumerate()
             .filter_map(|(at, t)| match t.event {
                 Event::GrindReputation {
-                    faction: 576, points, ..
-                } => Some((at, points)),
+                    faction: 576,
+                    points,
+                    kills,
+                    camp,
+                    seconds,
+                    zone,
+                    ..
+                } => {
+                    let source = &p.model.reputation_camps[&576][camp];
+                    assert!(matches!(zone, 361 | 618));
+                    assert!(matches!(source.npc, 7153..=7158 | 7438..=7442 | 10916));
+                    assert!(seconds.is_finite() && seconds > 0.0);
+                    assert!((source.gain.value - 5.0).abs() < f64::EPSILON);
+                    assert_eq!(kills, (-standing as f64 / 5.0).ceil() as u32);
+                    Some((at, points))
+                }
                 _ => None,
             })
             .collect();
         assert_eq!(grinds.len(), usize::from(standing < 0), "standing {standing}");
+        if standing == -3500 {
+            let deadwood = p.model.index[&8461] as u32;
+            let mut trace = Vec::new();
+            let stops = [
+                Kind::Accept,
+                Kind::Objective(0),
+                Kind::Objective(1),
+                Kind::Objective(2),
+                Kind::TurnIn,
+            ];
+            let mut stops = stops.map(|kind| Stop::quest(deadwood, kind)).to_vec();
+            stops.push(accept);
+            assert!(planner.simulate(&stops, Some(&mut trace)).is_some());
+            // 18 Deadwood at five each and 150 for handing in Deadwood of the North.
+            assert!(trace.iter().any(|t| matches!(
+                t.event,
+                Event::GrindReputation {
+                    faction: 576,
+                    kills: 652,
+                    zone: 361,
+                    ..
+                }
+            )));
+        }
         for (at, points) in grinds {
             assert!(at < pickup && points >= 0.0, "Neutral is reached before pickup");
         }
     }
+}
+
+#[test]
+fn timbermaw_standing_survives_editing_and_is_required_at_the_right_stop() {
+    let conn = database_of("forever");
+    let mut ov = Overrides::load_edition(&repo().join("overrides"), Edition::Forever).unwrap();
+    ov.params.effort = 0.0;
+    ov.params.candidates = 1;
+    ov.params.threads = 1;
+    let mut req: PlanRequest = serde_json::from_value(serde_json::json!({
+        "race": "orc", "class": "shaman", "from_level": 54, "to_level": 60,
+        "required_class_quests": [],
+        "start": {"name":"Tester","race":2,"class":"SHAMAN","level":54,
+                  "reputation":[{"id":76,"value":3000}]}
+    }))
+    .unwrap();
+    let p = job::prepare(&conn, &ov, &req, &|_| {}).unwrap();
+    assert!(
+        p.notes
+            .iter()
+            .any(|n| n.contains("Timbermaw Hold standing unknown") && n.contains("-3500"))
+    );
+    let q = |id| &p.model.quests[p.model.index[&id]];
+    assert_eq!(q(92066).required_reputation, Some((576, 0.0)));
+    assert_eq!(q(92070).required_reputation, None);
+    assert_eq!(q(92070).turn_in_reputation, Some((576, 0.0)));
+
+    let mut held = req.clone();
+    held.start
+        .as_mut()
+        .unwrap()
+        .log
+        .push(serde_json::from_value(serde_json::json!({"id":92070,"complete":true})).unwrap());
+    let hand_in = [RouteStep::TurnIn { quest: 92070 }];
+    let editor = Editor::open(&conn, &ov, &held, None).unwrap();
+    assert_eq!(editor.simulate(&hand_in, &Names::default()).errors, 1);
+    held.start
+        .as_mut()
+        .unwrap()
+        .reputation
+        .push(Standing { id: 576, value: 0 });
+    let editor = Editor::open(&conn, &ov, &held, None).unwrap();
+    assert_eq!(editor.simulate(&hand_in, &Names::default()).errors, 0);
+
+    req.objectives = vec![GuideObjective::Quest(86799)];
+    req.start
+        .as_mut()
+        .unwrap()
+        .reputation
+        .push(Standing { id: 576, value: -25 });
+    let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+    let mut editor = Editor::open(&conn, &ov, &req, None).unwrap();
+    let mut plan = out.plan.clone();
+    let i = plan
+        .iter()
+        .position(|s| matches!(s, RouteStep::GrindReputation { for_quest: 86799, .. }))
+        .unwrap();
+    let saved = editor.save(&plan, out.notes).unwrap();
+    let opened = job::PlanOutcome::from_value(serde_json::to_value(&saved).unwrap()).unwrap();
+    let (steps, _) = editor.annotated_steps(&opened).unwrap();
+    assert_eq!(editor.simulate(&steps, &Names::default()).errors, 0);
+    let reopened = editor.save(&steps, opened.notes).unwrap();
+    for route in [&out.route, &reopened.route] {
+        let step = route.steps.iter().find(|s| s.reputation.is_some()).unwrap();
+        assert!(step.text.contains("Neutral") && step.text.contains("Timbermaw"));
+        assert!(matches!(step.zone_id, Some(361 | 618)), "{step:?}");
+    }
+    let lua = job::guides_lua(&conn, &ov, Edition::Forever, vec![(reopened.route, 1, 1)]).unwrap();
+    assert!(lua.contains("rf = 576, rep = 0"));
+    plan.remove(i);
+    assert!(
+        editor.save(&plan, vec![]).is_err(),
+        "editing away the standing must block pickup"
+    );
+    plan.insert(i, RouteStep::Grind { mobs: 5 });
+    assert!(
+        editor.save(&plan, vec![]).is_err(),
+        "ordinary XP grinding gives no credit"
+    );
 }

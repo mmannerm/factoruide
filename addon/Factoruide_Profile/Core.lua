@@ -57,6 +57,7 @@ FG.frame = frame
 local handlers = { SKILL_LINES_CHANGED = {} }
 frame:RegisterEvent("SKILL_LINES_CHANGED")
 local readingSkills = false
+local readingReputations = false
 local legacySkills
 local waitingForIdentity = false
 local pendingWorld
@@ -146,6 +147,8 @@ frame:SetScript("OnEvent", function(_, event, ...)
         end
         if waitingForIdentity then return end
     end
+    -- Reading a collapsed faction can synchronously notify the tracker and profile.
+    if event == "UPDATE_FACTION" and readingReputations then return end
     if event == "SKILL_LINES_CHANGED" then
         -- Header expansion is only a read. Its synchronous notifications must not advance the
         -- guide or schedule readers again. Real skill changes invalidate before any handler runs.
@@ -569,35 +572,57 @@ local function ReputationAPI()
     end
 end
 
---- Points with every faction the reputation panel lists, counted from the bottom of Neutral:
---- { { id = factionID, value = points }... } (and `name`, in the game's language, with `withNames`).
---- Collapsed headers hide their factions: opened for the reading and closed again, unless the
---- panel is open (the player is using it).
+--- Live standing from the bottom of Neutral. A faction missing from the panel can still
+--- be queried by ID. No answer means unknown, including for a character new to the faction.
+function FG.Reputation(id)
+    if C_Reputation and C_Reputation.GetFactionDataByID then
+        local d = C_Reputation.GetFactionDataByID(id)
+        if d and (not d.isHeader or d.isHeaderWithRep) then return FG.Readable(d.currentStanding), d.name end
+    elseif GetFactionInfoByID then
+        local name, _, _, _, _, value, _, _, header, _, hasRep = GetFactionInfoByID(id)
+        if not header or hasRep then return FG.Readable(value), name end
+    end
+    return nil
+end
+
+-- Timbermaw standing gates quests even before the player has seen it in the panel.
+local TIMBERMAW_HOLD = 576
+
+--- { { id = factionID, value = points }... } (and the localized name with `withNames`).
+--- Open collapsed headers only while the panel is hidden. Close them in reverse order so
+--- the original indexes still work, even when reading a later row fails at logout.
 function FG.Reputations(withNames)
     local count, row, expand, collapse = ReputationAPI()
-    if not count then return {} end
     local panel = ReputationFrame and ReputationFrame:IsVisible()
-    local opened, out = {}, {}
-    local i = 1
-    while i <= count() do
-        local id, value, header, collapsed, hasRep, name = row(i)
-        if header and collapsed and expand and not panel then
-            expand(i)
-            opened[id or name or i] = true
-        end
+    local opened, out, seen = {}, {}, {}
+    local function add(id, value, name)
         value = FG.Readable(value)
-        if id and value and (not header or hasRep) then
-            table.insert(out, { id = id, value = value, name = withNames and name or nil })
-        end
-        i = i + 1
+        if not id or value == nil or seen[id] then return end
+        seen[id] = true
+        table.insert(out, { id = id, value = value, name = withNames and name or nil })
     end
-    if collapse then
-        -- From the last row: closing a header leaves the rows before it where they are.
-        for k = count(), 1, -1 do
-            local id, _, header, _, _, name = row(k)
-            if header and opened[id or name or k] then collapse(k) end
+    readingReputations = true
+    local ok, err = pcall(function()
+        local i = 1
+        while count and i <= count() do
+            local id, value, header, collapsed, hasRep, name = row(i)
+            if header and collapsed and expand and collapse and not panel then
+                opened[#opened + 1] = i
+                expand(i)
+            end
+            if not header or hasRep then add(id, value, name) end
+            i = i + 1
+        end
+    end)
+    for i = #opened, 1, -1 do
+        local closed, why = pcall(collapse, opened[i])
+        if not closed and ok then
+            ok, err = false, why
         end
     end
+    readingReputations = false
+    if not ok then error(err) end
+    if not seen[TIMBERMAW_HOLD] then add(TIMBERMAW_HOLD, FG.Reputation(TIMBERMAW_HOLD)) end
     return out
 end
 

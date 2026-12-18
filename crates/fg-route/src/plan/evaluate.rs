@@ -413,6 +413,15 @@ impl Planner<'_> {
                     Kind::Accept if self.availability().blocked(&s, self.quest(stop.index)) => {
                         "exclusive or breadcrumb conflict".to_owned()
                     }
+                    Kind::Accept | Kind::TurnIn
+                        if !self.availability().reputation_available(
+                            &s,
+                            self.quest(stop.index),
+                            stop.kind == Kind::TurnIn,
+                        ) =>
+                    {
+                        "required reputation not reached".to_owned()
+                    }
                     Kind::TurnIn if !self.availability().turn_in_unlocked(&s, stop.index) => {
                         "turn-in NPC not unlocked".to_owned()
                     }
@@ -470,9 +479,22 @@ impl Planner<'_> {
             {
                 "quest requires mobs too far below character level"
             }
+            Kind::Accept | Kind::TurnIn
+                if !self
+                    .availability()
+                    .reputation_available(s, self.quest(stop.index), stop.kind == Kind::TurnIn) =>
+            {
+                "required reputation not reached"
+            }
             Kind::Accept => "dungeon quest (dungeons off)",
             Kind::Objective(_) | Kind::TurnIn if !s.accepted[i] => "quest not accepted",
             Kind::Objective(_) | Kind::TurnIn if s.turned[i] => "already turned in",
+            Kind::Objective(k)
+                if s.objectives[i] & (1 << k) == 0
+                    && !self.availability().objective_open(s, stop.index, k as usize) =>
+            {
+                "prerequisite objective not done"
+            }
             Kind::Objective(_) => "objective done in a dungeon run",
             Kind::TurnIn if !self.availability().turn_in_unlocked(s, stop.index) => "turn-in NPC not unlocked",
             Kind::TurnIn => "objectives not done",

@@ -974,6 +974,7 @@ export type RouteStep = { manual?: string[] } & (
   | { kind: "abandon"; quest: number }
   /** Kill mobs of the character's level where it stands: a number, or up to a level. */
   | { kind: "grind"; mobs: number }
+  | { kind: "grind_reputation"; for_quest: number; npc: number; spot: number }
   | { kind: "grind_to"; level: number });
 
 /** A transport link one way: its name and the zone it leads to. */

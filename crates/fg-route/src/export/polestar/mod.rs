@@ -415,7 +415,7 @@ fn goals(step: &Step) -> Vec<Goal> {
         },
         // Grinding to a level, or (`xp`) into it: the place, then the level when it is one.
         StepKind::Grind => {
-            if step.xp.is_some() {
+            if step.xp.is_some() || step.reputation.is_some() {
                 travel(step)
             } else {
                 let level = Goal::new("level", Join::Alone).num("level", step.level);

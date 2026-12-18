@@ -20,7 +20,8 @@ pub use lua::{lua_str, to_lua};
 pub use phrase::{Arg, Phrase};
 pub use templates::Lang;
 pub use types::{
-    Checkpoint, MapPointOut, Player, ReputationReached, Route, RouteProfession, Step, StepKind, Target, TargetKind,
+    Checkpoint, MapPointOut, Player, ReputationGrind, ReputationReached, Route, RouteProfession, Step, StepKind,
+    Target, TargetKind,
 };
 
 use crate::model::{Names, ProfessionPlan, Profile};
