@@ -413,3 +413,9 @@ pickpocket = 6188
 id = 535
 buy_before_pickup = 2388
 pickup_text = "Buy one Southshore Stout from Innkeeper Shay before leaving Tarren Mill. Give it to Henchman Valik for the Syndicate Missive."
+
+# Bark Bite grants creature credit for soothing Fraxinus with the quest item.
+# https://warcraft.wiki.gg/wiki/Bark_Bite
+[[quest]]
+id = 91770
+interactions = [{ npc = 248366, text = "Use the Herbal Soil Poultice on Fraxinus to soothe him" }]
