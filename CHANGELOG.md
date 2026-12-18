@@ -16,8 +16,9 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 
 ### Guides
 
-- Forever guides collect all three runestones before summoning Blacklash and Hematus for Broken Alliances.
+- Forever guides collect the remaining runestones before summoning Blacklash and Hematus for Broken Alliances.
 - Timbermaw quests check Neutral at the right visit. Guides estimate missing standing, mark a furbolg camp and keep that step when edited.
+- Regenerate older guides if the editor reports missing reputation. An ordinary XP grind cannot establish standing.
 
 - Leveling guides keep active prerequisites for required quests until the fights are in reach.
 - Forever guides take Connery’s treasure to Booty Bay, finish Ever After on entry to Blackrock Depths, and prepare for Darkreaver before a planned Scholomance run with default Shaman class quests.

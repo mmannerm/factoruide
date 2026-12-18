@@ -378,8 +378,8 @@ interactions = [{ npc = 13936, text = "With Detect Traps trained, approach the t
 [[quest]]
 id = 793
 events = [
-    { objective = 1, after_sources = true, at = { zone = 3, x = 81.52, y = 49.94, z = 264.0 }, text = "If the dragons are absent, place all three runestones in the Seal of the Earth. Use the Sign of the Earth at the pillars again if needed. Loot Blacklash's Bindings." },
-    { objective = 2, after_sources = true, at = { zone = 3, x = 81.52, y = 49.94, z = 264.0 }, text = "If the dragons are absent, place all three runestones in the Seal of the Earth. Use the Sign of the Earth at the pillars again if needed. Loot the Chains of Hematus." },
+    { objective = 1, after_sources = true, at = { zone = 3, x = 81.52, y = 49.94, z = 264.0 }, text = "If the dragons are gone, use the Sign of the Earth to replace any spent runestones at the pillars (Opal 72,67, Amethyst 81,64, Diamond 84,33). Place all three in the Seal of the Earth. Loot Blacklash's Bindings." },
+    { objective = 2, after_sources = true, at = { zone = 3, x = 81.52, y = 49.94, z = 264.0 }, text = "If the dragons are gone, use the Sign of the Earth to replace any spent runestones at the pillars (Opal 72,67, Amethyst 81,64, Diamond 84,33). Place all three in the Seal of the Earth. Loot the Chains of Hematus." },
 ]
 
 # The Filled Etched Phial is made from the empty phial collected earlier.

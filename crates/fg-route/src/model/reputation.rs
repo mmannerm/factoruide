@@ -57,12 +57,19 @@ pub struct RepCamp {
     pub places: Vec<(Pos, i64)>,
 }
 
-/// Nearest camp a character can fight for the requested standing.
+impl RepCamp {
+    /// For Timbermaw pick ordinary furbolgs the character can already fight.
+    pub(crate) fn suitable(&self, min: f64, reach: f64) -> bool {
+        self.gain.cap >= min && (self.gain.faction != 576 || self.level as f64 <= reach)
+    }
+}
+
+/// Nearest camp for the requested standing.
 pub(crate) fn nearest(camps: &[RepCamp], min: f64, pos: &Pos, reach: f64) -> Option<(usize, usize)> {
     camps
         .iter()
         .enumerate()
-        .filter(|(_, c)| c.gain.cap >= min && c.level as f64 <= reach)
+        .filter(|(_, c)| c.suitable(min, reach))
         // The pass to Winterspring runs through Timbermaw Hold itself. Build
         // standing on this side of the pass before sending anyone through it.
         .flat_map(|(i, c)| c.places.iter().enumerate()

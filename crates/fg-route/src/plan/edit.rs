@@ -606,11 +606,11 @@ impl Planner<'_> {
         let Some((i, camp)) = self.model.reputation_camps.get(&faction).and_then(|c| {
             c.iter()
                 .enumerate()
-                .find(|(_, c)| c.npc == npc && spot < c.places.len() && c.gain.cap >= min)
+                .find(|(_, c)| c.npc == npc && spot < c.places.len())
         }) else {
             return Outcome::Invalid("no suitable reputation camp");
         };
-        if !self.params.may_grind_reputation(q) || camp.level as f64 > self.params.reach(s.level, s.might()) {
+        if !self.params.may_grind_reputation(q) || !camp.suitable(min, self.params.reach(s.level, s.might())) {
             return Outcome::Invalid("cannot grind reputation here");
         }
         let (saved, mark) = (s.clone(), trace.len());
