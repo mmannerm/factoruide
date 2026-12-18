@@ -138,6 +138,17 @@ events = [{ objective = 1, at = { zone = 1497, x = 53.0, y = 73.0 }, seconds = 1
 id = 1957
 events = [{ objective = 1, text = "Defeat 12 summoned Mana Surges, then return to Tabetha before the ten-minute timer expires" }]
 
+# Lorekeeper Nok offers The Twin Bears at Neutral. A Lost Memento starts
+# from the dropped necklace. Unele needs Neutral to take it back.
+# https://mobalytics.gg/wow-forever/dungeons/blackmaw-hold-complete-dungeon-guide-uncas
+[[quest]]
+id = 92066
+required_reputation = { faction = 576, min = 0 }
+
+[[quest]]
+id = 92070
+required_reputation = { faction = 576, min = 0, at_turn_in = true }
+
 # Reputation repair only: below Neutral with Booty Bay (not Bloodsail reputation).
 # https://www.wowhead.com/forever/quest=9259/traitor-to-the-bloodsail
 # Requires a saved standing; do not infer eligibility or grind reputation down.
@@ -360,6 +371,16 @@ id = 6681
 start_npc = [3401, 332] # Shenthul in Orgrimmar, Master Mathias Shaw in Stormwind
 pickup_text = "Train Detect Traps at level 24. Ask Shenthul (Horde) or Master Mathias Shaw (Alliance) for the Elegant Letter. Use it to start The Manor, Ravenholdt and keep the Seal."
 interactions = [{ npc = 13936, text = "With Detect Traps trained, approach the trapped chest in the Ravenholdt tunnel for Rite of Cunning. Leave it closed and take the Seal to Fahrad." }]
+
+# The two quest-log drops share a summon at the Seal of the Earth (object 2933).
+# All three runestones are preparatory items, collected in any order.
+# https://www.wowhead.com/forever/quest=793/broken-alliances
+[[quest]]
+id = 793
+events = [
+    { objective = 1, after_sources = true, at = { zone = 3, x = 81.52, y = 49.94, z = 264.0 }, text = "If the dragons are absent, place all three runestones in the Seal of the Earth. Use the Sign of the Earth at the pillars again if needed. Loot Blacklash's Bindings." },
+    { objective = 2, after_sources = true, at = { zone = 3, x = 81.52, y = 49.94, z = 264.0 }, text = "If the dragons are absent, place all three runestones in the Seal of the Earth. Use the Sign of the Earth at the pillars again if needed. Loot the Chains of Hematus." },
+]
 
 # The Filled Etched Phial is made from the empty phial collected earlier.
 # https://www.wowhead.com/forever/quest=1195/the-sacred-flame

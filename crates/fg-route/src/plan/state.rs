@@ -142,6 +142,8 @@ pub enum Event {
     /// Creatures killed for the reputation they give before a quest asking for a standing
     /// (`faction`: its ID; `camp`: index in its `Model::reputation_camps`), up to `points`.
     GrindReputation {
+        quest: u32,
+        spot: usize,
         faction: i64,
         camp: usize,
         kills: u32,

@@ -176,6 +176,19 @@ impl Sources {
         let mut rows = quest_rows(conn, &profile.quest_overrides)?;
         for row in &mut rows {
             row.races = super::quest_races_mask(&profile.quest_overrides, row.id, row.races);
+            // Resolve the gate before selecting camps. A delivery correction replaces
+            // any bundled pickup requirement, including its faction.
+            if let Some(gate) = profile
+                .quest_overrides
+                .iter()
+                .rev()
+                .filter(|q| q.id == row.id)
+                .find_map(|q| q.required_reputation)
+            {
+                row.rep = Some(gate.faction);
+                row.rep_min = Some(gate.min);
+                row.rep_at_turn_in = gate.at_turn_in;
+            }
         }
         let objectives = objective_rows(conn, &profile.quest_overrides)?;
         // A standing to keep is the one the quest asks for, when the data gives none.
@@ -187,7 +200,8 @@ impl Sources {
         }
         let (item_origins, drop_chance) = item_origins(conn, params)?;
         let links = links(conn, profile)?;
-        let kill_reputation = super::reputation::load(conn, profile.faction, profile.reputation_rate())?;
+        let kill_reputation =
+            super::reputation::load(conn, profile.faction, profile.reputation_rate(), params.edition)?;
         let mut reputation_camps = HashMap::new();
         for faction in rows
             .iter()
@@ -405,6 +419,7 @@ fn quest_rows(conn: &Connection, overrides: &[QuestOverride]) -> Result<Vec<Ques
                 objectives_text: r.get(25)?,
                 start_wait: r.get(26)?,
                 rep_min: r.get(27)?,
+                rep_at_turn_in: false,
             },
             r.get::<_, bool>(28)?,
         ))
@@ -814,6 +829,7 @@ pub(super) struct QuestRow {
     /// The faction it asks a standing with, and the points from Neutral's bottom.
     pub(super) rep: Option<i64>,
     pub(super) rep_min: Option<i64>,
+    pub(super) rep_at_turn_in: bool,
     pub(super) spell: Option<i64>,
     pub(super) breadcrumb_for: Option<i64>,
     pub(super) requirements: Option<String>,

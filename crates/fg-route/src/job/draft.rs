@@ -134,7 +134,7 @@ fn kind_of(step: &RouteStep) -> StepKind {
         RouteStep::Sell { .. } => StepKind::Sell,
         RouteStep::Dungeon { .. } => StepKind::Dungeon,
         RouteStep::Abandon { .. } => StepKind::Abandon,
-        RouteStep::Grind { .. } | RouteStep::GrindTo { .. } => StepKind::Grind,
+        RouteStep::Grind { .. } | RouteStep::GrindReputation { .. } | RouteStep::GrindTo { .. } => StepKind::Grind,
     }
 }
 

@@ -383,8 +383,9 @@ fn reputation_factions(
     let mut factions: Vec<i64> = Vec::new();
     let mut camps = HashMap::new();
     for (faction, _) in quests.iter().flat_map(|q| {
-        q.required_reputation
+        q.reputation_gate(false)
             .into_iter()
+            .chain(q.reputation_gate(true))
             .chain(q.reputation_below.map(|limit| (limit.faction, limit.value as f64)))
     }) {
         if camps.contains_key(&faction) {

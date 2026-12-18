@@ -77,7 +77,7 @@ fn every_thing_done_is_a_step_of_its_own() {
             RouteStep::Sell { .. } => StepKind::Sell,
             RouteStep::Dungeon { .. } => StepKind::Dungeon,
             RouteStep::Abandon { .. } => StepKind::Abandon,
-            RouteStep::Grind { .. } | RouteStep::GrindTo { .. } => StepKind::Grind,
+            RouteStep::Grind { .. } | RouteStep::GrindReputation { .. } | RouteStep::GrindTo { .. } => StepKind::Grind,
         };
         assert_eq!(line.kind, kind, "step {k}: {step:?}");
     }

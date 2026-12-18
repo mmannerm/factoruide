@@ -109,6 +109,8 @@ route_steps! {
     Grind {
         mobs: u32,
     },
+    /// Kill only what the quest's standing still needs at this camp.
+    GrindReputation { for_quest: i64, npc: i64, spot: usize },
     /// Kill mobs of the character's level up to a level, at the camps of its levels.
     GrindTo {
         level: i64,
@@ -267,6 +269,11 @@ impl RouteStep {
             Edit::Abandon { quest } => Self::Abandon {
                 quest: model.quests[quest as usize].id,
             },
+            Edit::GrindReputation { quest, npc, spot } => Self::GrindReputation {
+                for_quest: model.quests[quest as usize].id,
+                npc,
+                spot,
+            },
             Edit::Grind { mobs } => Self::Grind { mobs },
             Edit::GrindTo { level } => Self::GrindTo { level },
         }
@@ -393,6 +400,11 @@ impl RouteStep {
                     .ok_or("unknown vendor")?,
             },
             Self::Abandon { quest: id } => Edit::Abandon { quest: quest(id)? },
+            Self::GrindReputation { for_quest, npc, spot } => Edit::GrindReputation {
+                quest: quest(for_quest)?,
+                npc,
+                spot,
+            },
             Self::Grind { mobs } => Edit::Grind { mobs },
             Self::GrindTo { level } => Edit::GrindTo { level },
         })
@@ -1102,6 +1114,9 @@ impl Editor {
                 }),
                 StepKind::DeathSkip if services => Some(RouteStep::DeathSkip),
                 StepKind::Abandon if services => quest.map(|quest| RouteStep::Abandon { quest }),
+                StepKind::Grind if services && step.reputation.is_some() => step.reputation.zip(target).map(|(r,t)| RouteStep::GrindReputation {
+                    for_quest: r.for_quest, npc: t.id, spot: r.spot,
+                }),
                 StepKind::Grind if services => step.say.iter().find_map(|p| match p.key.as_str() {
                     "grind" => match p.args.get("level") {
                         Some(export::Arg::Num(level)) => Some(RouteStep::GrindTo { level: *level }), _ => None,

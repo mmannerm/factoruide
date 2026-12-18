@@ -39,6 +39,8 @@ pub enum Edit {
     Abandon { quest: u32 },
     /// Kill this many mobs of the character's level where it stands.
     Grind { mobs: u32 },
+    /// Earn the standing needed by this quest at the specified camp.
+    GrindReputation { quest: u32, npc: i64, spot: usize },
     /// Kill mobs of the character's level up to this level, at the camps of its levels (going
     /// there first).
     GrindTo { level: i64 },
@@ -201,6 +203,9 @@ impl Planner<'_> {
                             } else {
                                 Outcome::Invalid("quest not in the log")
                             }
+                        }
+                        Edit::GrindReputation { quest, npc, spot } => {
+                            self.edit_reputation(sim, &mut s, quest, npc, spot, &mut trace)
                         }
                         Edit::Grind { mobs } => {
                             if mobs == 0 {
@@ -579,6 +584,45 @@ impl Planner<'_> {
         Outcome::Done
     }
 
+    fn edit_reputation(
+        &self,
+        sim: Simulator<'_>,
+        s: &mut State,
+        quest: u32,
+        npc: i64,
+        spot: usize,
+        trace: &mut Vec<Timed>,
+    ) -> Outcome {
+        let q = &self.model.quests[quest as usize];
+        let Some((faction, min)) = q.required_reputation.or(q.turn_in_reputation) else {
+            return Outcome::Invalid("quest has no reputation requirement");
+        };
+        let Some(k) = self.model.followed_index(self.params, faction) else {
+            return Outcome::Invalid("unknown faction");
+        };
+        if f64::from(s.reputation[k]) >= min {
+            return Outcome::Skipped("standing reached");
+        }
+        let Some((i, camp)) = self.model.reputation_camps.get(&faction).and_then(|c| {
+            c.iter()
+                .enumerate()
+                .find(|(_, c)| c.npc == npc && spot < c.places.len() && c.gain.cap >= min)
+        }) else {
+            return Outcome::Invalid("no suitable reputation camp");
+        };
+        if !self.params.may_grind_reputation(q) || camp.level as f64 > self.params.reach(s.level, s.might()) {
+            return Outcome::Invalid("cannot grind reputation here");
+        }
+        let (saved, mark) = (s.clone(), trace.len());
+        sim.earn_reputation(s, quest, i, spot, &mut recorder(&mut Some(&mut *trace)));
+        if !s.time.is_finite() {
+            *s = saved;
+            trace.truncate(mark);
+            return Outcome::Invalid("unreachable");
+        }
+        Outcome::Done
+    }
+
     fn edit_sell(&self, sim: Simulator<'_>, s: &mut State, vendor: usize, trace: &mut Vec<Timed>) -> Outcome {
         if vendor >= self.model.vendors.len() {
             return Outcome::Invalid("unknown vendor");
@@ -655,9 +699,17 @@ impl Planner<'_> {
                     Event::Abandon { quest } => Edit::Abandon { quest: quest as u32 },
                     Event::Grind { to_level, .. } => Edit::GrindTo { level: to_level },
                     Event::GrindMobs { mobs, .. } => Edit::Grind { mobs },
-                    // Kept as its kills where they were done (an edited route follows no
-                    // reputation).
-                    Event::GrindReputation { kills, .. } => Edit::Grind { mobs: kills },
+                    Event::GrindReputation {
+                        quest,
+                        faction,
+                        camp,
+                        spot,
+                        ..
+                    } => Edit::GrindReputation {
+                        quest,
+                        npc: self.model.reputation_camps[&faction][camp].npc,
+                        spot,
+                    },
                     // A dungeon is entered by its first stop inside.
                     Event::SharedObjective { .. }
                     | Event::Reward { .. }
@@ -729,6 +781,7 @@ fn is_own(edit: Edit, event: &Event) -> bool {
         (Edit::Sell { vendor }, Event::Sell { vendor: done }) => vendor == *done,
         (Edit::Mail { quest, mailbox }, Event::Mail { quest: q, mailbox: m }) => (quest, mailbox) == (*q, *m),
         (Edit::Abandon { quest }, Event::Abandon { quest: done }) => quest as usize == *done,
+        (Edit::GrindReputation { quest, .. }, Event::GrindReputation { quest: done, .. }) => quest == *done,
         (Edit::Grind { .. }, Event::GrindMobs { .. })
         | (Edit::GrindTo { .. }, Event::Grind { .. })
         | (Edit::DeathSkip, Event::DeathSkip { .. }) => true,

@@ -119,6 +119,7 @@ fn move_grinds(writer: &StepWriter<'_>, guide: &mut Guide<'_>) {
         let level = before.level;
         // A group's players catching up stay where they are (the others wait there).
         if grind.kind != StepKind::Grind
+            || grind.reputation.is_some()
             || grind.xp.is_some()
             || grind.members.is_some()
             || grindable(writer, grind, level)

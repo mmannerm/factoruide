@@ -6,6 +6,9 @@ under Unreleased; `scripts/release.sh` gives them the release's version.
 
 ## Unreleased
 
+- Broken Alliances tracks each dragon drop and remembers spent runestones.
+- Reputation grinds advance at the required standing and show a question mark when it is unknown.
+
 - WoW Forever rogues skip the mailbox reminder when the quest is already in their log.
 
 - WoW Forever: guides and party updates recognize full names on clients that identify characters by ruleset.

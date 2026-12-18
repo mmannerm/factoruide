@@ -120,6 +120,15 @@ impl From<EntityKind> for TargetKind {
     }
 }
 
+/// A grind ends at this standing, even if it gives no XP.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct ReputationGrind {
+    pub faction: i64,
+    pub minimum: i64,
+    pub for_quest: i64,
+    pub spot: usize,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Step {
     pub kind: StepKind,
@@ -272,6 +281,8 @@ pub struct Step {
     /// Grind steps: XP to have in `level` before going on (none: reach `level`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub xp: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reputation: Option<ReputationGrind>,
     /// Mobs to kill on the way to the step (farming on the way), and the XP they give (rested
     /// bonus included): the addon counts the XP of the kills (guides made before: the kills).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -357,6 +368,7 @@ impl Step {
             route_xp: None,
             spells: Vec::new(),
             xp: None,
+            reputation: None,
             farm: None,
             farm_xp: None,
             level,

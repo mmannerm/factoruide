@@ -60,12 +60,15 @@ pub fn starting(
         let points = if let Some(r) = seen {
             r.value
         } else {
-            if start.is_some_and(|s| s.reputation.is_empty()) {
+            let base = race_base(conn, faction, profile.race_bit(), profile.class_bit())?.unwrap_or(0);
+            if faction == 576 && start.is_some() {
+                notes.push(format!("Timbermaw Hold standing unknown. Estimated from the starting reputation ({base}). Check your standing and stop at Neutral."));
+            } else if start.is_some_and(|s| s.reputation.is_empty()) {
                 notes.push(format!(
                     "reputation {faction} of the character unknown (recorded by a newer addon): the race's start counted"
                 ));
             }
-            race_base(conn, faction, profile.race_bit(), profile.class_bit())?.unwrap_or(0)
+            base
         };
         out.push(points as f64);
     }

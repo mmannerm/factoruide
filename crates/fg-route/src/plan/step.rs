@@ -826,43 +826,57 @@ impl Simulator<'_> {
             .fold(combat.guard_level(&q.end_guard, s.might()), i64::max)
     }
 
-    /// Before taking a quest asking for a standing the character does not have: kill, at the
-    /// nearest place of the creatures whose kills bring it there, as many as it takes
-    /// (`Event::GrindReputation`), what each kill takes from other factions counted too.
+    /// Fulfil a quest's standing requirement before the gated stop. In an edited
+    /// route this is a separate, movable action and the stop checks the result.
     fn grind_reputation(&self, s: &mut State, stop: Stop, record: &mut impl FnMut(&State, Event)) {
-        if stop.kind != Kind::Accept || self.mode == Mode::Replay || self.explicit {
+        if !matches!(stop.kind, Kind::Accept | Kind::TurnIn) || self.mode == Mode::Replay || self.explicit {
             return;
         }
-        let Some((faction, min)) = self.quest(stop.index).required_reputation else {
+        let q = self.quest(stop.index);
+        let Some((faction, min)) = q.reputation_gate(stop.kind == Kind::TurnIn) else {
             return;
         };
         let Some(k) = self.model.followed_index(self.params, faction) else {
             return;
         };
-        let have = f64::from(s.reputation[k]);
-        if have >= min {
-            return;
-        }
-        if !self.params.may_grind_reputation(self.quest(stop.index)) {
-            s.time = f64::INFINITY;
+        if f64::from(s.reputation[k]) >= min {
             return;
         }
         let camps = self.model.reputation_camps.get(&faction).map_or(&[][..], Vec::as_slice);
-        let best = (camps.iter().enumerate())
-            .filter(|(_, c)| c.gain.cap >= min)
-            .flat_map(|(i, c)| c.places.iter().map(move |p| (i, p)))
-            .min_by(|a, b| s.pos.dist(&a.1.0).total_cmp(&s.pos.dist(&b.1.0)));
-        let Some((i, &(near, zone))) = best else {
-            // A previously sufficient standing can drop while helping a rival faction.
+        let reach = self.params.reach(s.level, s.might());
+        if self.params.may_grind_reputation(q)
+            && let Some((camp, spot)) = crate::model::reputation::nearest(camps, min, &s.pos, reach)
+        {
+            self.earn_reputation(s, stop.index, camp, spot, record);
+        } else {
             s.time = f64::INFINITY;
+        }
+    }
+
+    pub(crate) fn earn_reputation(
+        &self,
+        s: &mut State,
+        quest: u32,
+        i: usize,
+        spot: usize,
+        record: &mut impl FnMut(&State, Event),
+    ) {
+        let q = self.quest(quest);
+        let Some((faction, min)) = q.required_reputation.or(q.turn_in_reputation) else {
             return;
         };
-        let camp = &camps[i];
+        let Some(k) = self.model.followed_index(self.params, faction) else {
+            return;
+        };
+        let camp = &self.model.reputation_camps[&faction][i];
+        let (near, zone) = camp.places[spot];
+        s.inside = None;
         self.go(s, &near, zone, record);
-        if !s.time.is_finite() {
+        let have = f64::from(s.reputation[k]);
+        if !s.time.is_finite() || have >= min {
             return;
         }
-        let kills = ((min - have) / camp.gain.value).ceil().max(1.0) as u32;
+        let kills = ((min - have) / camp.gain.value).ceil() as u32;
         let seconds = self.growth().kill_for_reputation(s, kills, camp.level);
         for effect in &camp.effects {
             if let Some(j) = self.model.followed_index(self.params, effect.faction) {
@@ -872,6 +886,8 @@ impl Simulator<'_> {
         record(
             s,
             Event::GrindReputation {
+                quest,
+                spot,
                 faction,
                 camp: i,
                 kills,
@@ -1130,6 +1146,15 @@ impl Simulator<'_> {
     ) {
         if kills <= 0.0 || o.mobs.is_empty() {
             return;
+        }
+        // Count only the kills still required, once even when several quests share credit.
+        // For mixed drops we don't know which creatures will be killed.
+        if let [(npc, _)] = o.mobs.as_slice()
+            && let Some(camps) = self.model.reputation_camps.get(&576)
+            && let Some(camp) = camps.iter().find(|c| c.npc == *npc)
+            && let Some(j) = self.model.followed_index(self.params, 576)
+        {
+            s.reputation[j] = camp.gain.after(f64::from(s.reputation[j]), kills) as f32;
         }
         let each_kind = kills / o.mobs.len() as f64;
         for (mob, _) in &o.mobs {

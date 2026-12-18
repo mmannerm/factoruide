@@ -643,6 +643,44 @@ do
     FG.Profile:Snapshot()
 end
 
+-- Direct reads still work when Timbermaw is missing from the visible rows. Keep
+-- an unknown standing distinct from Neutral, even when only Profile is installed.
+do
+    local profile = FactoruideDB.profiles[FG:CharacterKey()]
+    local standing = -3500
+    ReputationFrame = { IsVisible = function() return true end }
+    C_Reputation = {
+        GetNumFactions = function() return 1 end,
+        GetFactionDataByIndex = function() return { isHeader = true, isCollapsed = true, factionID = 169 } end,
+        ExpandFactionHeader = function() error("do not change the player's panel") end,
+        CollapseFactionHeader = function() error("do not change the player's panel") end,
+        GetFactionDataByID = function(id)
+            if id == 576 and standing then
+                return { name = "Timbermaw Hold", factionID = id, currentStanding = standing }
+            end
+        end,
+    }
+    FG.Profile:Snapshot()
+    local rep = profile.reputation[1]
+    assert(rep.id == 576 and rep.value == -3500 and not rep.name, "unlisted Timbermaw in the saved profile")
+    assert(FG.Reputations(true)[1].name == "Timbermaw Hold", "localized faction name available to tracker")
+    standing = 0
+    fire("UPDATE_FACTION")
+    FG.Profile:Snapshot(false)
+    assert(profile.reputation[1].value == 0 and FG.Reputation(576) == 0, "Neutral saved after update without chat")
+    standing = nil
+    FG.Profile:Snapshot()
+    assert(#profile.reputation == 0 and FG.Reputation(576) == nil, "no standing is unknown")
+    C_Reputation, ReputationFrame = nil, nil
+    GetFactionInfoByID = function(id)
+        if id == 576 then return "Timbermaw Hold", "", 2, -6000, -3000, -3100 end
+    end
+    FG.Profile:Snapshot()
+    assert(profile.reputation[1].value == -3100, "legacy standing uses absolute bar value")
+    GetFactionInfoByID = nil
+    FG.Profile:Snapshot()
+end
+
 -- Another addon shows the guide: this one only records, and does nothing else.
 if profileOnly then
     assert(FG.Guide == nil and FG.Routes == nil and FG.Get == nil, "no guide without Factoruide_Guide")
@@ -2747,7 +2785,10 @@ local function visibleFactions()
     end
     return out
 end
-local function setCollapsed(i, collapsed) visibleFactions()[i].collapsed = collapsed end
+local function setCollapsed(i, collapsed)
+    visibleFactions()[i].collapsed = collapsed
+    fire("UPDATE_FACTION")
+end
 C_Reputation = {
     GetNumFactions = function() return #visibleFactions() end,
     GetFactionDataByIndex = function(i)
@@ -2791,6 +2832,17 @@ do
     FG.Profile:Snapshot(false)
     assert(expanded == 1 and points(profile.reputation)[69] == 4250, "read again after a gain")
     C_Reputation.ExpandFactionHeader = expand
+    local read = C_Reputation.GetFactionDataByIndex
+    C_Reputation.GetFactionDataByIndex = function(i)
+        if i == 4 then error("reputation data unavailable during logout") end
+        return read(i)
+    end
+    FG.Profile:Snapshot()
+    assert(
+        factionRows[3].collapsed and points(profile.reputation)[69] == 4250,
+        "failed read restores headers and profile"
+    )
+    C_Reputation.GetFactionDataByIndex = read
 end
 C_Reputation = nil
 -- Classic Era and TBC: the older globals.
@@ -2806,6 +2858,40 @@ FG.Profile:Snapshot()
 seen = points(profile.reputation)
 assert(seen[69] == 4300 and seen[21] == 2900 and factionRows[3].collapsed, "reputations on Classic")
 GetNumFactions, GetFactionInfo, ExpandFactionHeader, CollapseFactionHeader = nil, nil, nil, nil
+-- Reputation steps require a live standing even after outleveling the step.
+do
+    local standing
+    C_Reputation = {
+        GetFactionDataByID = function(id)
+            if id == 576 and standing then return { name = "Timbermaw Hold", currentStanding = standing } end
+        end,
+    }
+    playerLevel = 59
+    FG.Routes["reputation-grind"] = {
+        race = 7,
+        class = 8,
+        faction = "Alliance",
+        fromLevel = 1,
+        toLevel = 60,
+        time = 1,
+        steps = {
+            { k = "grind", t = "Reach Neutral with Timbermaw Hold", rf = 576, rep = 0, lvl = 54 },
+            { k = "grind", t = "Continue", lvl = 60 },
+        },
+    }
+    useRoute("reputation-grind")
+    assert(char.guide.step == 1 and FG.Guide.view.tasks[1].sub == "? / 0", "an unknown standing keeps the step")
+    FG.Guide:ToggleSkip(1)
+    assert(char.guide.step == 2, "a manual skip still works")
+    FG.Guide:ToggleSkip(1)
+    standing = -5
+    fire("UPDATE_FACTION")
+    assert(char.guide.step == 1 and FG.Guide.view.tasks[1].sub:find("-5 / 0"), "still below Neutral")
+    standing = 0
+    fire("UPDATE_FACTION")
+    assert(char.guide.step == 2, "Neutral reached without leveling")
+    C_Reputation = nil
+end
 print("reputations ok")
 
 -- Quests to pick up: the next accepts not done that can be taken now (quests needed done,
@@ -3198,6 +3284,53 @@ do
     char.events, char.seq = events, seq
 end
 print("preparation items ok")
+
+-- Broken Alliances has three consumable runestones, but only two items in the quest log.
+do
+    local old = C_QuestLog.GetQuestObjectives
+    local drops = {
+        { text = "0/1 Blacklash's Bindings", finished = false },
+        { text = "0/1 Chains of Hematus", finished = false },
+    }
+    C_QuestLog.GetQuestObjectives = function(q) return q == 793 and drops or old(q) end
+    local function item(id, name, o, slot)
+        return { k = "objective", t = name, n = name, q = 793, o = o, slot = slot, e = "item", id = id, lvl = 54 }
+    end
+    FG.Routes["broken-alliances"] = {
+        race = 7,
+        class = 8,
+        faction = "Alliance",
+        fromLevel = 1,
+        toLevel = 60,
+        time = 1,
+        steps = {
+            item(4843, "Amethyst Runestone", 1, 0),
+            item(4844, "Opal Runestone", 2, 0),
+            item(4845, "Diamond Runestone", 3, 0),
+            item(4615, "Blacklash's Bindings", 4, 1),
+            item(4645, "Chains of Hematus", 5, 2),
+            { k = "turnin", t = "Turn in Broken Alliances", q = 793, lvl = 54 },
+        },
+    }
+    onQuest[793], bags[4843], bags[4844] = true, 1, 1
+    useRoute("broken-alliances")
+    assert(char.guide.step == 3, "Diamond still needed")
+    bags[4845] = 1
+    fire("BAG_UPDATE_DELAYED")
+    assert(char.guide.step == 4, "all stones acquired, both drops still needed")
+    bags[4843], bags[4844], bags[4845] = nil, nil, nil
+    drops[1].finished = true
+    FG.Guide:Reset()
+    assert(char.guide.step == 5, "Bindings obtained, spent stones and Bindings are done")
+    drops[1] = { text = "0/1 Primera", finished = false }
+    drops[2] = { text = "1/1 Segunda", finished = true }
+    FG.Guide:Resync()
+    assert(char.guide.step == 4, "second native drop leaves the first pending in a localized log")
+    drops[1].finished = true
+    FG.Guide:Advance()
+    assert(char.guide.step == 6, "both localized drops obtained")
+    onQuest[793], C_QuestLog.GetQuestObjectives = nil, old
+end
 
 -- XP plan: where the guide expects the character before the step shown and after its tasks.
 FG.Routes["xp-test"] = {

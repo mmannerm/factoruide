@@ -256,6 +256,9 @@ local function FindObjective(step)
             end
         end
     end
+    -- Broken Alliances has two native loot rows after three guide-only runestones.
+    -- For localized names, only the native slot identifies the right drop.
+    if not best and step.q == 793 and #objectives == 2 then return objectives[step.slot] end
     return best
 end
 
@@ -308,6 +311,11 @@ local function ProfessionRank(step) return step.k == "profession" and step.sk ~=
 --- A rank is learned only when the game reports its cap, including older guides' named skills.
 local function RankLearned(step)
     return step.sk ~= nil and (select(2, FG.ProfessionSkill(ProfessionLine(step))) or 0) >= step.sk
+end
+
+-- An older Profile addon may not expose live standing yet.
+local function Standing(step)
+    if FG.Reputation then return FG.Reputation(step.rf) end
 end
 
 local IsDone
@@ -371,9 +379,14 @@ function IsDone(step, index)
     end
     if group:Active() and step.mb then
         -- Players catching up: done once each one is where the guide plans it.
-        if step.k == "grind" then return group:CaughtUp(step) end
+        if step.k == "grind" and not step.rf then return group:CaughtUp(step) end
         -- For other players (a quest we did already): done once those in the party are past it.
         if not group:ForMe(step) then return group:Passed(step, index or state.step), true end
+    end
+    -- XP and level never satisfy a reputation requirement.
+    if step.k == "grind" and step.rf then
+        local value = Standing(step)
+        return value ~= nil and value >= step.rep
     end
     -- Planned well below our level: left behind (a character resuming the route, a quest
     -- added to the game after we went through that zone), unless the quest is in the log. Not in
@@ -423,9 +436,17 @@ function IsDone(step, index)
         -- An unnumbered mailbox invitation precedes acceptance. The log proves it was read.
         if step.e == "object" and step.slot == 0 and not step.o then return true end
         if PreparationItem(step) then
-            return state.marks[index or state.step] == "acquired"
-                or (FG.ItemCount(step.id) or 0) >= (step.c or 1)
-                or (not ObjectivesLoading(q) and QuestLog.IsComplete(q))
+            if state.marks[index or state.step] == "acquired" or (FG.ItemCount(step.id) or 0) >= (step.c or 1) then
+                return true
+            end
+            if ObjectivesLoading(q) then return false end
+            -- Either dragon drop proves the shared summon consumed the runestones,
+            -- even after a guide reset or replacement has cleared the pickup marks.
+            if q == 793 then
+                local drops = QuestLog.GetQuestObjectives(q)
+                if #drops == 2 and (drops[1].finished or drops[2].finished) then return true end
+            end
+            return QuestLog.IsComplete(q)
         end
         if ObjectivesLoading(q) then return false end
         local o = FindObjective(step)
@@ -914,6 +935,12 @@ local function TaskView(step, index, withProgress)
         local why = step.t and step.t:match("(%b())%s*$")
         v.name = title or step.t
         v.sub = kind.label .. (title and why and (" " .. why) or "")
+    elseif step.k == "grind" and step.rf then
+        v.name = step.t
+        if withProgress then
+            local value, name = Standing(step)
+            v.sub = (name and (name .. "  ") or "") .. (value or "?") .. " / " .. step.rep
+        end
     elseif step.k == "practice" then
         v.name = step.t
         local rank = withProgress and FG.ProfessionSkill(step.id)
@@ -1924,6 +1951,7 @@ for _, event in ipairs({
     "TRAINER_SHOW",
     "HEARTHSTONE_BOUND",
     "SKILL_LINES_CHANGED",
+    "UPDATE_FACTION",
     -- An item looted: a book for the library is its quest's accept.
     "BAG_UPDATE_DELAYED",
 }) do
