@@ -57,8 +57,35 @@ pub struct RepCamp {
     pub places: Vec<(Pos, i64)>,
 }
 
+impl RepCamp {
+    /// For Timbermaw pick ordinary furbolgs the character can already fight.
+    pub(crate) fn suitable(&self, min: f64, reach: f64) -> bool {
+        self.gain.cap >= min && (self.gain.faction != 576 || self.level as f64 <= reach)
+    }
+}
+
+/// Nearest camp for the requested standing.
+pub(crate) fn nearest(camps: &[RepCamp], min: f64, pos: &Pos, reach: f64) -> Option<(usize, usize)> {
+    camps
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.suitable(min, reach))
+        // The pass to Winterspring runs through Timbermaw Hold itself. Build
+        // standing on this side of the pass before sending anyone through it.
+        .flat_map(|(i, c)| c.places.iter().enumerate()
+            .filter(move |(_, (_, zone))| c.gain.faction != 576 || (*zone == 618) == (pos.zone == 618))
+            .map(move |(j, (p, _))| (i, j, pos.dist(p))))
+        .min_by(|a, b| a.2.total_cmp(&b.2))
+        .map(|(i, j, _)| (i, j))
+}
+
 /// The kill reputation of every creature, for the character's side (none in an older database).
-pub(crate) fn load(conn: &Connection, faction: Faction, rate: f64) -> Result<HashMap<i64, Vec<KillRep>>> {
+pub(crate) fn load(
+    conn: &Connection,
+    faction: Faction,
+    rate: f64,
+    edition: crate::xp::Edition,
+) -> Result<HashMap<i64, Vec<KillRep>>> {
     let has_table: bool = conn.query_row(
         "SELECT count(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'm_npc_reputation'",
         [],
@@ -82,6 +109,13 @@ pub(crate) fn load(conn: &Connection, faction: Faction, rate: f64) -> Result<Has
     })?;
     for row in rows {
         let (npc, faction, value, max) = row?;
+        // Forever's Winterfall Pathfinder grants the ordinary five before racial bonuses.
+        // https://www.wowhead.com/forever/guide/reputation/timbermaw-hold-quests-quartermaster-rewards
+        let value = if edition == crate::xp::Edition::Forever && (npc, faction, value) == (7442, 576, 6) {
+            5
+        } else {
+            value
+        };
         let value = if value > 0 { value as f64 * rate } else { value as f64 };
         out.entry(npc).or_default().push(KillRep {
             faction,
@@ -103,7 +137,9 @@ pub(crate) fn camps(
     reachable: &HashSet<i64>,
 ) -> Result<Vec<RepCamp>> {
     let mut out = Vec::new();
-    let mut places = conn.prepare("SELECT zone_id, x, y FROM m_spawn WHERE entity_type = 'npc' AND entity_id = ?1")?;
+    let mut places = conn.prepare(
+        "SELECT zone_id, x, y FROM m_spawn WHERE entity_type = 'npc' AND entity_id = ?1 ORDER BY zone_id, x, y",
+    )?;
     let mut info =
         conn.prepare("SELECT coalesce(name, ''), coalesce(max_level, min_level, 1) FROM m_npc WHERE id = ?1 AND coalesce(rank, 0) = 0")?;
     let mut npcs: Vec<_> = kills.iter().collect();
@@ -120,7 +156,9 @@ pub(crate) fn camps(
             .filter_map(|(zone, x, y)| world.to_world(zone, x, y).map(|p| (p, zone)))
             .filter(|(p, _)| reachable.contains(&p.continent))
             .collect();
-        if spots.is_empty() {
+        // Timbermaw's named leaders have normal rank but only one spawn each.
+        // A single kill can pay more than an ordinary furbolg. It isn't a camp.
+        if spots.is_empty() || faction == 576 && spots.len() == 1 {
             continue;
         }
         let Ok((name, level)) = info.query_row([npc], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))) else {

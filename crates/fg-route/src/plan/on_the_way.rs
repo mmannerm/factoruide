@@ -368,7 +368,6 @@ impl Simulator<'_> {
                                 // The invitation must be picked up before visiting this giver.
                                 && q.mailboxes.is_empty()
                                 && self.availability().can_accept(s, i)
-                                && self.availability().reputation_ready(s, q, false)
                                 && !self.ix.blocks[iu].iter().any(|&y| {
                                     s.planned.flags[y as usize] & 1 != 0
                                         && !s.accepted[y as usize]
@@ -381,7 +380,11 @@ impl Simulator<'_> {
                         } else {
                             self.availability().turn_in_ready(s, i) && at_level()
                         };
-                        if wanted {
+                        if wanted
+                            && self
+                                .availability()
+                                .reputation_ready(s, q.reputation_gate(!start), false)
+                        {
                             best = Some((d, Stop::quest(i, kind), loc));
                         }
                     }

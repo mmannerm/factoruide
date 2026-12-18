@@ -16,6 +16,10 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 
 ### Guides
 
+- Forever guides collect the remaining runestones before summoning Blacklash and Hematus for Broken Alliances.
+- Timbermaw quests check Neutral at the right visit. Guides estimate missing standing, mark a furbolg camp and keep that step when edited.
+- Regenerate older guides if the editor reports missing reputation. An ordinary XP grind cannot establish standing.
+
 - Leveling guides keep active prerequisites for required quests until the fights are in reach.
 - Forever guides take Connery’s treasure to Booty Bay, finish Ever After on entry to Blackrock Depths, and prepare for Darkreaver before a planned Scholomance run with default Shaman class quests.
 - Forever guides show rogue letters, quest item trades and dungeon preparation in order, with outdoor work kept outside the instance.
@@ -46,6 +50,10 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 - Objective guides honor explicit quest completion windows and include the prerequisites and dungeons of individually selected quests. Choosing Shipping Label adds the crate purchase and filling steps when needed.
 
 ### Addon
+
+- Broken Alliances tracks each dragon drop and remembers spent runestones.
+- Reputation grinds advance at the required standing and show a question mark when it is unknown.
+- Profiles check Timbermaw Hold standing directly when the reputation panel omits it.
 
 - WoW Forever rogues skip the mailbox reminder when the quest is already in their log.
 

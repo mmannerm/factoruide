@@ -389,7 +389,10 @@ pub(super) fn objective_progress(q: &Quest, log: &LogQuest) -> Vec<(u8, f64)> {
     }
     let mut free = vec![true; n];
     let mut out = Vec::new();
-    for lo in &log.objectives {
+    // Broken Alliances has just the two loot rows in the game log. Use the verified
+    // slots as a fallback for localized item names, never the guide's prepended stones.
+    let dragon_loot = q.id == 793 && log.objectives.len() == 2;
+    for (index, lo) in log.objectives.iter().enumerate() {
         let share = if lo.finished {
             1.0
         } else if lo.need > 0 {
@@ -409,6 +412,7 @@ pub(super) fn objective_progress(q: &Quest, log: &LogQuest) -> Vec<(u8, f64)> {
         let found = candidates()
             .find(|&k| named(&q.objectives[k]) && counted(&q.objectives[k]))
             .or_else(|| candidates().find(|&k| named(&q.objectives[k])))
+            .or_else(|| candidates().find(|&k| dragon_loot && q.objectives[k].slot == Some(index as u8 + 1)))
             .or_else(|| {
                 let mut c = candidates().filter(|&k| counted(&q.objectives[k]));
                 c.next().filter(|_| c.next().is_none())
@@ -418,6 +422,19 @@ pub(super) fn objective_progress(q: &Quest, log: &LogQuest) -> Vec<(u8, f64)> {
             free[k] = false;
             if share > 0.0 {
                 out.push((k as u8, share));
+            }
+        }
+    }
+    // Either drop proves the shared summon happened. Its stones were consumed, so
+    // only send the player for the missing drop, with instructions to summon again.
+    if q.id == 793 {
+        let spent = out
+            .iter()
+            .filter(|(_, done)| *done >= 1.0)
+            .fold(0u8, |mask, &(k, _)| mask | q.objectives[k as usize].after);
+        for (k, unused) in free.into_iter().take(8).enumerate() {
+            if unused && spent & (1 << k) != 0 {
+                out.push((k as u8, 1.0));
             }
         }
     }

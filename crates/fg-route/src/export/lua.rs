@@ -322,6 +322,9 @@ pub fn to_lua(routes: &[Route]) -> String {
             if let Some(xp) = s.route_xp {
                 fields.push(format!("px = {xp}"));
             }
+            if let Some(goal) = s.reputation {
+                fields.push(format!("rf = {}, rep = {}", goal.faction, goal.minimum));
+            }
             if let Some(xp) = s.xp {
                 fields.push(format!("xp = {xp}"));
             }

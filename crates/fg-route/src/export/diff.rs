@@ -849,6 +849,7 @@ mod tests {
             route_xp: None,
             spells: Vec::new(),
             xp: None,
+            reputation: None,
             farm: None,
             farm_xp: None,
             level: 10,

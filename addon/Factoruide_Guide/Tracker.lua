@@ -619,22 +619,26 @@ function Tracker:Refresh()
     if tab == "reputation" then
         for _, g in ipairs(followed.reputations) do
             local r = reputations[g.id]
-            local points = r and r.value or 0
+            local points = r and r.value
             local line = add(24)
             line.text:SetText((r and r.name) or g.name)
-            local reached = points >= g.target
-            line.right:SetText(
-                Skin.Hex(reached and "green" or "text2")
-                    .. StandingName(points)
-                    .. "|r"
-                    .. Skin.Hex("muted")
-                    .. "  "
-                    .. points
-                    .. " / "
-                    .. g.target
-                    .. "|r"
-            )
-            Bar(line, points / math.max(1, g.target), nil, reached and "green" or "accent")
+            if points == nil then
+                line.right:SetText(Skin.Hex("muted") .. "? / " .. g.target .. "|r")
+            else
+                local reached = points >= g.target
+                line.right:SetText(
+                    Skin.Hex(reached and "green" or "text2")
+                        .. StandingName(points)
+                        .. "|r"
+                        .. Skin.Hex("muted")
+                        .. "  "
+                        .. points
+                        .. " / "
+                        .. g.target
+                        .. "|r"
+                )
+                Bar(line, points / math.max(1, g.target), nil, reached and "green" or "accent")
+            end
             line.tooltip = { (r and r.name) or g.name, string.format(T.goalStanding, StandingName(g.target)) }
         end
     end

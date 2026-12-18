@@ -100,7 +100,9 @@ impl Availability<'_> {
     }
 
     pub(crate) fn turn_in_ready(&self, s: &State, i: u32) -> bool {
-        self.objectives_done(s, i) && self.turn_in_unlocked(s, i)
+        self.objectives_done(s, i)
+            && self.turn_in_unlocked(s, i)
+            && self.reputation_available(s, self.quest_at(i), true)
     }
 
     pub(crate) fn turn_in_unlocked(&self, s: &State, i: u32) -> bool {
@@ -132,9 +134,20 @@ impl Availability<'_> {
         })
     }
 
-    /// Nearby pickups happen immediately. Only a planned stop can first earn missing reputation.
-    pub(crate) fn reputation_ready(&self, s: &State, q: &Quest, can_grind: bool) -> bool {
-        q.required_reputation.is_none_or(|(faction, min)| {
+    /// An explicit edit must include its own reputation work, even during replay.
+    pub(crate) fn reputation_available(&self, s: &State, q: &Quest, at_turn_in: bool) -> bool {
+        self.replaying && !self.explicit
+            || self.reputation_ready(
+                s,
+                q.reputation_gate(at_turn_in),
+                !self.explicit && self.params.may_grind_reputation(q),
+            )
+    }
+
+    /// Nearby pickups and deliveries happen immediately. Only a planned stop can
+    /// first earn missing reputation.
+    pub(crate) fn reputation_ready(&self, s: &State, gate: Option<(i64, f64)>, can_grind: bool) -> bool {
+        gate.is_none_or(|(faction, min)| {
             self.model
                 .followed_index(self.params, faction)
                 .is_some_and(|k| f64::from(s.reputation[k]) >= min)
@@ -155,7 +168,7 @@ impl Availability<'_> {
             && s.log < self.params.quest_log_size
             && self.prereqs_met(s, i)
             && !self.blocked(s, q)
-            && (self.explicit || self.replaying || self.reputation_ready(s, q, self.params.may_grind_reputation(q)))
+            && self.reputation_available(s, q, false)
             && q.reputation_below.is_none_or(|limit| {
                 self.model
                     .followed_index(self.params, limit.faction)

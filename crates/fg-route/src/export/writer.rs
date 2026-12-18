@@ -115,6 +115,8 @@ impl StepWriter<'_> {
                 zone,
             } => self.grind_mobs(&mut step, t, *mobs, *seconds, near, *zone),
             Event::GrindReputation {
+                quest,
+                spot,
                 faction,
                 camp,
                 kills,
@@ -122,7 +124,19 @@ impl StepWriter<'_> {
                 near,
                 zone,
                 ..
-            } => self.grind_reputation(&mut step, *faction, *camp, *kills, *seconds, near, *zone),
+            } => {
+                let q = &self.planner.model.quests[*quest as usize];
+                step.reputation =
+                    q.required_reputation
+                        .or(q.turn_in_reputation)
+                        .map(|(_, min)| super::ReputationGrind {
+                            faction: *faction,
+                            minimum: min as i64,
+                            for_quest: q.id,
+                            spot: *spot,
+                        });
+                self.grind_reputation(&mut step, *faction, *camp, *kills, *seconds, near, *zone)
+            }
             Event::CatchUp {
                 members,
                 seconds,
@@ -392,6 +406,7 @@ impl StepWriter<'_> {
             route_xp: None,
             spells: Vec::new(),
             xp: None,
+            reputation: None,
             farm: None,
             farm_xp: None,
             level: t.level,
@@ -710,6 +725,13 @@ impl StepWriter<'_> {
             .get(&id)
             .cloned()
             .unwrap_or_else(|| format!("Faction {id}"));
+        if faction == 576 && step.reputation.is_some_and(|r| r.minimum == 0) {
+            step.say.push(Phrase::advisory(if zone == 618 {
+                "Check Timbermaw Hold. Skip if already Neutral. Kill nearby Winterfall furbolgs until Neutral. Count and time are estimates."
+            } else {
+                "Check Timbermaw Hold. Skip if already Neutral. Kill nearby Deadwood furbolgs until Neutral. Count and time are estimates."
+            }));
+        }
         step.say.push(
             Phrase::new("grind.reputation")
                 .arg("mobs", num(i64::from(kills)))

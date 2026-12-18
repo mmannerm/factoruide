@@ -97,10 +97,10 @@ impl QuestBuilder<'_> {
                 return Err("reputation with the other clan chosen");
             }
             let min = r.rep_min.unwrap_or(0);
-            // A character already qualified or past pickup does not need a farming camp.
+            // A held quest has passed its pickup gate, but still needs access to the recipient.
             let already_eligible = self.starts.len() == self.profile.members().count()
                 && self.starts.iter().all(|s| {
-                    s.log.iter().any(|q| q.id.0 == r.id)
+                    (!r.rep_at_turn_in && s.log.iter().any(|q| q.id.0 == r.id))
                         || s.completed.iter().any(|q| q.0 == r.id)
                         || s.reputation
                             .iter()
