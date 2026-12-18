@@ -1586,3 +1586,40 @@ fn forever_triage_keeps_patients_with_the_correct_faction_doctor() {
         }
     }
 }
+
+#[test]
+fn bark_bite_uses_the_poultice_through_editor_save_and_export() {
+    use fg_route::{export::StepKind, model::GuideObjective};
+    let conn = database_of("forever");
+    let ov = overrides(Edition::Forever);
+    let mut req = request(&json!([]));
+    req.race = "skyborne_horde".into();
+    req.class = "shaman".into();
+    req.from_level = 56;
+    req.to_level = 56;
+    req.objectives = vec![GuideObjective::Quest(91770)];
+    req.start = Some(
+        serde_json::from_value(json!({
+            "level":56, "completed":[91754,91755],
+            "position":{"map":2482,"x":54.12,"y":84.2}
+        }))
+        .unwrap(),
+    );
+    let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+    let editor = Editor::open(&conn, &ov, &req, None).unwrap();
+    let saved = editor.save(&out.plan, out.notes.clone()).unwrap();
+    for route in [&out.route, &saved.route] {
+        let mut steps = route.steps.iter().filter(|s| s.quest == Some(91770));
+        assert_eq!(steps.next().unwrap().kind, StepKind::Accept);
+        let use_item = steps.next().unwrap();
+        assert_eq!(use_item.kind, StepKind::Objective);
+        assert_eq!(use_item.slot, Some(1));
+        assert_eq!(use_item.target.as_ref().unwrap().id, 248366);
+        assert!(use_item.text.contains("Use the Herbal Soil Poultice on Fraxinus"));
+        assert_eq!(use_item.mob_ids, [] as [i64; 0]);
+        assert_eq!(steps.next().unwrap().kind, StepKind::TurnIn);
+    }
+    let lua = job::guides_lua(&conn, &ov, Edition::Forever, vec![(saved.route, 1, 1)]).unwrap();
+    assert!(lua.contains("Use the Herbal Soil Poultice on Fraxinus"));
+    assert!(!lua.contains("Kill Fraxinus"));
+}
