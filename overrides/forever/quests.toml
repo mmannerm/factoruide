@@ -419,3 +419,26 @@ pickup_text = "Buy one Southshore Stout from Innkeeper Shay before leaving Tarre
 [[quest]]
 id = 91770
 interactions = [{ npc = 248366, text = "Use the Herbal Soil Poultice on Fraxinus to soothe him" }]
+
+# Pureheart's Chillwind pickups are unmasked in the archive. Include Alliance
+# Skyborne in the quest picker, which checks race before resolving the NPC.
+# https://questing.wiki/wow-forever/quests/5401/
+[[quest]]
+id = 5401
+races_mask = 4294967373
+
+[[quest]]
+id = 5402
+races_mask = 4294967373
+
+[[quest]]
+id = 5403
+races_mask = 4294967373
+
+[[quest]]
+id = 5404
+races_mask = 4294967373
+
+[[quest]]
+id = 92842 # A Cousin Abroad (Horde has 97319 at the Bulwark)
+races_mask = 4294967373

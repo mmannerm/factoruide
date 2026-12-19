@@ -268,12 +268,17 @@ pub fn places(conn: &Connection, world: &World, edition: Edition, names: &Names)
         if name.starts_with('[') || name.contains("UNUSED") {
             continue;
         }
+        let factions = if edition == Edition::Forever && crate::faction::CHILLWIND_ALLIANCE.contains(&id) {
+            "A"
+        } else {
+            &factions
+        };
         let rough = sources.split(',').all(|s| s == SEEN);
         for (service, of) in services(&title, flags, edition) {
             place(
                 service,
                 of,
-                &factions,
+                factions,
                 (zone, x, y),
                 names.get("npc", id, &name).to_owned(),
                 id,

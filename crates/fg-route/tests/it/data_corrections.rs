@@ -1623,3 +1623,60 @@ fn bark_bite_uses_the_poultice_through_editor_save_and_export() {
     assert!(lua.contains("Use the Herbal Soil Poultice on Fraxinus"));
     assert!(!lua.contains("Kill Fraxinus"));
 }
+
+#[test]
+fn forever_chillwind_contacts_are_alliance_only() {
+    let conn = database_of("forever");
+    let ov = overrides(Edition::Forever);
+    for race in ["skyborne_horde", "orc", "human", "skyborne"] {
+        let mut req = request(&json!([]));
+        req.race = race.into();
+        req.from_level = 54;
+        req.to_level = 60;
+        let alliance = matches!(race, "human" | "skyborne");
+        let position = if alliance {
+            json!({"map":1422,"x":42.97,"y":83.55})
+        } else {
+            json!({"map":1420,"x":83.19,"y":68.45})
+        };
+        req.start = Some(serde_json::from_value(json!({"level":54, "position":position})).unwrap());
+        let prepared = job::prepare(&conn, &ov, &req, &|_| {}).unwrap();
+        let model = &prepared.model;
+        assert_eq!(model.index.contains_key(&5401), alliance, "{race}");
+        assert_eq!(model.vendors.iter().any(|v| v.id == 10857), alliance, "{race}");
+        for id in [5401, 5402, 5403, 5404, 92842] {
+            let choices = job::quest_choices(&conn, &ov, race, "warrior", &id.to_string(), None).unwrap();
+            assert_eq!(choices.iter().any(|q| q.id == id), alliance, "{race} quest {id}");
+        }
+        if !alliance {
+            assert!(model.vendors.iter().any(|v| v.id == 10856));
+            assert!(model.index.contains_key(&5503));
+        }
+        let (quest, officer, vendor) = if alliance {
+            (5401, 10840, 10857)
+        } else {
+            (5405, 10839, 10856)
+        };
+        let editor = Editor::open(&conn, &ov, &req, None).unwrap();
+        let steps = [
+            RouteStep::Accept { quest },
+            RouteStep::TurnIn { quest },
+            RouteStep::Sell { vendor },
+        ];
+        let replay = editor.simulate(&steps, &Names::default());
+        for s in &replay.steps {
+            assert_ne!(s.status, "error", "{race}: {:?}", s.reason);
+        }
+        let saved = editor.save(&steps, vec![]).unwrap();
+        let targets: Vec<_> = saved
+            .route
+            .steps
+            .iter()
+            .filter_map(|s| s.target.as_ref().map(|t| t.id))
+            .collect();
+        assert_eq!(targets, [officer, officer, vendor]);
+        let places = job::places(&conn, &prepared.world, Edition::Forever, &Names::default()).unwrap();
+        assert!(places.iter().any(|p| p.npc == 10857 && p.factions == "A"));
+        assert!(!places.iter().any(|p| p.npc == 10857 && p.factions.contains('H')));
+    }
+}
