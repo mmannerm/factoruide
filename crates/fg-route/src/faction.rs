@@ -10,6 +10,10 @@ pub enum Faction {
     Horde,
 }
 
+/// Pureheart and Lightspark serve the Alliance camp despite their neutral Argent Dawn faction.
+/// Mirrors overrides/database/forever/quests.toml until the bundled database catches up.
+pub(crate) const CHILLWIND_ALLIANCE: [i64; 2] = [10840, 10857];
+
 impl Faction {
     pub fn name(self) -> &'static str {
         match self {

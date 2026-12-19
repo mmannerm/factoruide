@@ -3631,3 +3631,13 @@ id = 3671
 zone = 718
 x = 46.17
 y = 38.6
+
+# The Argent Dawn is neutral, but these officers serve the Alliance camp.
+# https://www.icy-veins.com/wow-forever/argent-dawn-reputation-guide
+[[npc]]
+id = 10840 # Argent Officer Pureheart
+friendly_to = "A"
+
+[[npc]]
+id = 10857 # Argent Quartermaster Lightspark
+friendly_to = "A"

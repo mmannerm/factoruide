@@ -166,6 +166,12 @@ impl Sources {
         reward_quests: &HashSet<i64>,
     ) -> Result<Self> {
         let mut entities = Entities::load(conn, profile.faction)?;
+        if params.edition == crate::xp::Edition::Forever && profile.faction == crate::faction::Faction::Horde {
+            for id in crate::faction::CHILLWIND_ALLIANCE {
+                Arc::make_mut(&mut entities.hostile).insert(id);
+                Arc::make_mut(&mut entities.friendly).remove(&id);
+            }
+        }
         entities.fill_object_locations(world, &profile.object_locations)?;
         let start = start_place(&entities, world, profile)?;
         let reachable = world.reachable_continents(start.pos.continent);

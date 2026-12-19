@@ -267,6 +267,7 @@ impl NpcFinder<'_> {
             edition == crate::xp::Edition::Tbc || profile.class_ids().into_iter().all(|class| class == 9);
         let vendors = rows
             .into_iter()
+            .filter(|(id, _, _)| !self.entities.hostile.contains(id))
             .filter(|(id, title, _)| {
                 can_use_warlock_shops || (*id != 14437 && !matches!(title.as_str(), "Demon Trainer" | "Demon Master"))
             })
