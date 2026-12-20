@@ -63,6 +63,7 @@ fn warlords_command_starts_in_kargath_before_lower_spire() {
     assert!(!steps[start].inside && steps[start].text.contains("dialogue"));
     let lua = job::guides_lua(&conn, &ov, Edition::Forever, vec![(out.route, 1, 1)]).unwrap();
     assert!(lua.contains("Goretooth") && lua.contains("dialogue"));
+    assert!(lua.contains("Right-click the letter (Warlord Goretooth's Command) in your bags"));
 }
 
 #[test]

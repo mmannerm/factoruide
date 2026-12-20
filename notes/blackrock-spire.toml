@@ -5,15 +5,15 @@
 quest = 4903
 phase = "accept"
 level = "warning"
-en = "{npc:9077} shows no quest mark: talk to him and go through his dialogue. He gives you {item:12563}, which starts the quest."
-fr = "{npc:9077} n'affiche aucun signe de quête : parlez-lui et suivez son dialogue. Il vous remet {item:12563}, qui lance la quête."
-de = "{npc:9077} zeigt kein Questzeichen: Sprich ihn an und geh seinen Dialog durch. Er gibt dir {item:12563}, das die Quest startet."
-es = "{npc:9077} no muestra ningún signo de misión: habla con él y recorre su diálogo. Te da {item:12563}, que inicia la misión."
-pt = "{npc:9077} não mostra marca de missão: fale com ele e siga o diálogo. Ele entrega {item:12563}, que inicia a missão."
-ru = "Над персонажем {npc:9077} нет значка задания: поговорите с ним и пройдите весь диалог. Он даст {item:12563}, который начинает задание."
-ko = "{npc:9077}에게는 퀘스트 표시가 없습니다. 말을 걸어 대화를 끝까지 진행하면 퀘스트를 시작하는 {item:12563}을(를) 줍니다."
-zh_cn = "{npc:9077}头上没有任务标记：和他对话并把对话进行完。他会给你{item:12563}，用它开始任务。"
-zh_tw = "{npc:9077}頭上沒有任務標記：和他對話並把對話進行完。他會給你{item:12563}，用它開始任務。"
+en = "Finish {npc:9077}'s dialogue even without a quest marker. Right-click {item:12563} in your bags to start the quest."
+fr = "Allez au bout du dialogue avec {npc:9077}, même sans marqueur de quête. Faites un clic droit sur {item:12563} dans vos sacs pour lancer la quête."
+de = "Geh den Dialog mit {npc:9077} auch ohne Questzeichen durch. Klicke in deinen Taschen mit der rechten Maustaste auf {item:12563}, um die Quest zu starten."
+es = "Completa el diálogo con {npc:9077} aunque no tenga indicador de misión. Haz clic derecho en {item:12563} en tus bolsas para iniciar la misión."
+pt = "Conclua o diálogo com {npc:9077} mesmo sem o marcador de missão. Clique com o botão direito em {item:12563} nas bolsas para iniciar a missão."
+ru = "Завершите диалог с {npc:9077}, даже если нет значка задания. Чтобы начать задание, щёлкните правой кнопкой мыши по {item:12563} в сумках."
+ko = "퀘스트 표시가 없어도 {npc:9077}에게 말을 걸어 대화를 끝까지 진행하세요. 가방에서 {item:12563}을(를) 우클릭해 퀘스트를 시작하세요."
+zh_cn = "即使没有任务标记，也要和{npc:9077}完成对话。右键点击背包中的{item:12563}开始任务。"
+zh_tw = "即使沒有任務標記，也要和{npc:9077}完成對話。用滑鼠右鍵點擊背包中的{item:12563}開始任務。"
 
 # Mother's Milk: the poison must be carried out of the instance to Ragged John; dispels, shapeshifting and Blink remove it.
 [[note]]
