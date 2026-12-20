@@ -2,7 +2,7 @@
 //! removed or added, and replayed after each change to tell whether the guide still holds and how
 //! long it takes.
 
-use super::{PlanOutcome, PlanRequest, Prepared, prepare};
+use super::{PlanOutcome, PlanRequest, Prepared, prepare_route};
 use crate::export::{self, MapPointOut, Route, StepKind, TargetKind};
 use crate::model::Names;
 use crate::plan::{Breakdown, Edit, Edited, Event, Farmed, Kind, Outcome, Planner, Stop, fmt_time};
@@ -539,7 +539,7 @@ impl Editor {
         request: &PlanRequest,
         walks: Option<&Arc<Walks>>,
     ) -> Result<Self> {
-        let mut prepared = prepare(conn, overrides, request, &|_| {})?;
+        let mut prepared = prepare_route(conn, overrides, request, &|_| {}, true)?;
         if let Some(walks) = walks {
             prepared.world.terrain.share(Arc::clone(walks));
         }

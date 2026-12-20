@@ -49,7 +49,7 @@ levels = [55, 60]
 [[dungeon]]
 area = 1584
 entry_quest = 82062 # Ever After
-access = "For the locked shortcuts in Blackrock Depths, arrange a Shadowforge Key or a party member who can open the doors. Dark Iron Legacy awards the key."
+access = "For the locked shortcuts in Blackrock Depths, arrange a Shadowforge Key or a party member who can open the doors. Dark Iron Legacy awards the key. Optional: check Lothos Riftwaker outside for Attunement to the Core. If offered, collect the Core Fragment by the Molten Core portal inside BRD and return it to him. Otherwise continue without it."
 
 [[dungeon]]
 area = 1583

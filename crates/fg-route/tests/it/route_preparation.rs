@@ -345,3 +345,73 @@ fn grim_message_can_wait_during_the_undercity_visit() {
     assert_eq!(report.errors, 0, "{report:?}");
     assert_eq!(report.steps.last().unwrap().status, "done");
 }
+
+#[test]
+fn attunement_is_a_brd_reminder_until_accepted() {
+    let conn = database_of("forever");
+    let (mut ov, mut req) = setup("shaman", 55, &[]);
+    ov.params.dungeons = false;
+    ov.params.forced_dungeons = vec![1584];
+    req.required_quests = vec![RequiredQuest::Id(7848)];
+    let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+    assert!(out.notes.iter().any(|n| n.contains("7848")));
+    assert!(out.route.steps.iter().all(|s| s.quest != Some(7848)));
+    let lua = saved_dungeon_guide(&conn, &ov, &req, &out, &[7848]);
+    assert!(lua.contains("Lothos Riftwaker") && lua.contains("Core Fragment"));
+
+    let mut targeted = req.clone();
+    targeted.objectives = vec![GuideObjective::Quest(7848)];
+    let old = job::plan(&conn, &ov, &targeted, &|_| {}).unwrap();
+    assert!(
+        old.route
+            .steps
+            .iter()
+            .any(|s| s.quest == Some(7848) && s.kind == StepKind::Accept)
+    );
+    saved_dungeon_guide(&conn, &ov, &req, &old, &[7848]);
+
+    ov.params.forced_dungeon_quests = vec![1584];
+    let prepared = job::prepare(&conn, &ov, &req, &|_| {}).unwrap();
+    assert!(!prepared.model.quests.iter().any(|q| q.id == 7848));
+    ov.params.forced_dungeon_quests.clear();
+    let holder = job::StartState {
+        name: "Leader".into(),
+        class: "SHAMAN".into(),
+        race: 2,
+        faction: Some(fg_route::faction::Faction::Horde),
+        level: 55,
+        position: Some(job::MapPos {
+            map: 1428,
+            x: 27.35,
+            y: 25.72,
+        }),
+        log: vec![job::LogQuest {
+            id: job::QuestId(7848),
+            complete: false,
+            objectives: vec![],
+        }],
+        ..job::StartState::default()
+    };
+    let partner = job::StartState {
+        name: "Partner".into(),
+        log: vec![],
+        ..holder.clone()
+    };
+    for (start, mates, expected) in [
+        (holder.clone(), vec![], None),
+        (holder.clone(), vec![partner.clone()], Some(1)),
+        (partner, vec![holder], Some(2)),
+    ] {
+        req.start = Some(start);
+        req.mates = mates;
+        let held = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+        let steps: Vec<_> = held
+            .route
+            .steps
+            .iter()
+            .filter(|s| s.quest == Some(7848))
+            .map(|s| (s.kind, s.members))
+            .collect();
+        assert_eq!(steps, [(StepKind::Objective, expected), (StepKind::TurnIn, expected)]);
+    }
+}

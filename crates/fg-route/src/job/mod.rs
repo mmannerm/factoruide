@@ -256,8 +256,46 @@ pub fn manual(
 
 /// Everything a route is planned from: the character, the settings, the world and the quests.
 pub fn prepare(conn: &Connection, overrides: &Overrides, req: &PlanRequest, progress: Watch<'_>) -> Result<Prepared> {
+    prepare_route(conn, overrides, req, progress, false)
+}
+
+fn prepare_route(
+    conn: &Connection,
+    overrides: &Overrides,
+    req: &PlanRequest,
+    progress: Watch<'_>,
+    editing: bool,
+) -> Result<Prepared> {
+    const ATTUNEMENT: i64 = 7848;
     let (mut profile, mut params) = character(conn, overrides, req)?;
     profile.required_quests = required::resolve(conn, req, &profile, &params)?;
+    let mut start_notes = Vec::new();
+    let members = req.members(params.edition.rules());
+    let starts: Vec<_> = if members.is_empty() {
+        req.start.iter().collect()
+    } else {
+        members.clone()
+    };
+    // Lothos may not offer the quest even above its listed minimum level.
+    // Use the same member order as group::join so only holders need the fragment.
+    let conditional_attunement = params.edition == crate::xp::Edition::Forever
+        && !profile.objectives.contains(&model::GuideObjective::Quest(ATTUNEMENT));
+    let holders = starts
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.log.iter().any(|q| q.id.0 == ATTUNEMENT))
+        .fold(0u8, |mask, (i, _)| mask | (1 << i));
+    if conditional_attunement && holders == 0 && !profile.completed_quests.contains(&ATTUNEMENT) {
+        if profile.required_quests.iter().any(|q| q.id == ATTUNEMENT) {
+            profile.required_quests.retain(|q| q.id != ATTUNEMENT);
+            start_notes
+                .push("Attunement to the Core (#7848) is optional until accepted from Lothos Riftwaker.".to_owned());
+        }
+        // Preserve older guides with hand-confirmed pickups in the editor.
+        if !editing && !params.excluded_quests.contains(&ATTUNEMENT) {
+            params.excluded_quests.push(ATTUNEMENT);
+        }
+    }
     if params.edition == crate::xp::Edition::Forever
         && params.sleeping_bag
         && !profile.objective_guide()
@@ -280,15 +318,14 @@ pub fn prepare(conn: &Connection, overrides: &Overrides, req: &PlanRequest, prog
     progress(&JobEvent::Progress(
         &serde_json::json!({ "phase": "prepare", "step": "quests" }),
     ));
-    let members = req.members(params.edition.rules());
-    let starts: Vec<_> = if members.is_empty() {
-        req.start.iter().collect()
-    } else {
-        members.clone()
-    };
     let mut model = model::load(conn, &world, &profile, &params, &starts)?;
+    if conditional_attunement
+        && holders != 0
+        && let Some(q) = model.quests.iter_mut().find(|q| q.id == ATTUNEMENT)
+    {
+        q.members &= holders;
+    }
     check_dungeon_levels(&model, &params, &profile)?;
-    let mut start_notes = Vec::new();
     check_exclusive_choices(&model, &members)?;
     // A group is planned for the member with the least XP.
     let start = members.first().copied().or(req.start.as_ref());
