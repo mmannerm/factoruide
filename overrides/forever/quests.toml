@@ -442,3 +442,9 @@ races_mask = 4294967373
 [[quest]]
 id = 92842 # A Cousin Abroad (Horde has 97319 at the Bulwark)
 races_mask = 4294967373
+
+# The single credit is at Winna, but the carrier must be used at the well from #4505 first.
+# https://www.wowhead.com/forever/quest=4506/corrupted-sabers
+[[quest]]
+id = 4506
+objectives = [{ type = "trigger", text = "Use Winna's Kitten Carrier beside the corrupted moonwell in the Ruins of Constellas. Wait for the kitten to transform, then lead it straight back to Winna at Bloodvenom Post (34.2, 52.3). Talk to the cat immediately to release it.", at = { zone = 361, x = 32.32, y = 66.56 }, seconds = 5.0 }]

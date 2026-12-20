@@ -415,3 +415,34 @@ fn attunement_is_a_brd_reminder_until_accepted() {
         assert_eq!(steps, [(StepKind::Objective, expected), (StepKind::TurnIn, expected)]);
     }
 }
+
+#[test]
+fn corrupted_sabers_visits_the_moonwell_before_returning_to_winna() {
+    let conn = database_of("forever");
+    let (ov, mut req) = setup("shaman", 55, &[4506]);
+    for complete in [false, true] {
+        req.start = Some(
+            serde_json::from_value(json!({
+              "level":55,"position":{"map":1448,"x":34.2,"y":52.3},
+              "completed":[6605,4505],"log":[{"id":4506,"complete":complete}]
+            }))
+            .unwrap(),
+        );
+        let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+        let mut steps = out.route.steps.iter().filter(|s| s.quest == Some(4506));
+        if !complete {
+            let well = steps.next().unwrap();
+            assert_eq!(well.kind, StepKind::Objective);
+            assert_eq!(well.slot, Some(1));
+            let at = well.map.as_ref().unwrap();
+            assert_eq!(at.ui_map, 1448);
+            assert!((at.x - 32.32).abs() < 0.1 && (at.y - 66.56).abs() < 0.1);
+            let lua = saved_dungeon_guide(&conn, &ov, &req, &out, &[4506]);
+            assert!(lua.contains("Kitten Carrier") && lua.contains("release it"));
+        }
+        let winna = steps.next().unwrap();
+        assert_eq!(winna.kind, StepKind::TurnIn);
+        assert_eq!(winna.target.as_ref().unwrap().id, 9996);
+        assert!(steps.next().is_none());
+    }
+}
