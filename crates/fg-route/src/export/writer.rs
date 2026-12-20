@@ -516,6 +516,12 @@ impl StepWriter<'_> {
             }
         }
         step.say.push(objective_phrase(o));
+        // Pyron's map pin is on his patrol, but the quarry is below the mountain's upper ring.
+        if o.loc.kind == EntityKind::Npc && o.loc.id == 9026 && o.kills > 0.0 && o.dungeon_of().is_none() {
+            step.say.push(Phrase::advisory(
+                "Inside Blackrock Mountain, cross the chain to the central island. Descend through the tomb and follow the lower chain to the quarry. Look for Pyron patrolling the hall before the Blackrock Depths portal. Stay outside the instance.",
+            ));
+        }
         Self::vendors(step, o);
         // Dungeon objectives have their own merged quest text. Vendors own their buying text.
         if o.loc.kind == EntityKind::Item

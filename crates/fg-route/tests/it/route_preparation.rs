@@ -139,6 +139,9 @@ fn logged_outdoor_prerequisites_unlock_one_blackrock_depths_visit() {
         assert!(!steps[i].inside && i < at(q, StepKind::TurnIn));
         assert_eq!(steps[at(q, StepKind::TurnIn)].zone_id, Some(3));
     }
+    let pyron = &steps[at(3906, StepKind::Objective)];
+    assert!(pyron.text.contains("lower chain") && pyron.text.contains("quarry"));
+    assert!(!steps[at(4061, StepKind::Objective)].text.contains("quarry"));
     assert!(at(4061, StepKind::TurnIn) < at(4062, StepKind::Accept));
     assert_eq!(steps[at(4062, StepKind::TurnIn)].target.as_ref().unwrap().id, 2921);
     assert_eq!(at(82062, StepKind::Accept), entry + 1);
@@ -150,6 +153,7 @@ fn logged_outdoor_prerequisites_unlock_one_blackrock_depths_visit() {
         assert!(steps[objective].inside && entry < objective && objective < at(q, StepKind::TurnIn));
     }
     let lua = saved_dungeon_guide(&conn, &ov, &req, &out, &[3906, 3907, 4061, 4062, 4063, 7201, 82062]);
+    assert!(lua.contains("central island") && lua.contains("Stay outside the instance"));
     assert!(lua.contains("Overmaster Pyron") && lua.contains("Ever After") && lua.contains("The Last Element"));
 }
 
