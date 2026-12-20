@@ -448,3 +448,10 @@ races_mask = 4294967373
 [[quest]]
 id = 4506
 objectives = [{ type = "trigger", text = "Use Winna's Kitten Carrier beside the corrupted moonwell in the Ruins of Constellas. Wait for the kitten to transform, then lead it straight back to Winna at Bloodvenom Post (34.2, 52.3). Talk to the cat immediately to release it.", at = { zone = 361, x = 32.32, y = 66.56 }, seconds = 5.0 }]
+
+# The Veteran is a temporary spawn, not a permanent quest giver.
+# https://www.wowhead.com/forever/npc=249247/forgotten-soldier
+# https://www.wowhead.com/forever-ptr/quest=92100/anywhere-but-here
+[[quest]]
+id = 92100
+pickup_text = "If the Veteran of the Third War is absent, kill a Forgotten Soldier near 20, 58 in Mount Hyjal. The Veteran can appear after the kill. Talk to him to accept Anywhere But Here."

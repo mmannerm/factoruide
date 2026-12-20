@@ -446,3 +446,21 @@ fn corrupted_sabers_visits_the_moonwell_before_returning_to_winna() {
         assert!(steps.next().is_none());
     }
 }
+
+#[test]
+fn anywhere_but_here_explains_how_to_spawn_the_veteran_at_pickup() {
+    let conn = database_of("forever");
+    let (ov, req) = setup("shaman", 55, &[92100]);
+    let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+    let steps: Vec<_> = out.route.steps.iter().filter(|s| s.quest == Some(92100)).collect();
+    let [pickup, turn_in] = steps.as_slice() else {
+        panic!("expected pickup and hand-in")
+    };
+    assert_eq!(pickup.kind, StepKind::Accept);
+    assert_eq!(pickup.target.as_ref().unwrap().id, 255009);
+    assert!(pickup.text.contains("kill a Forgotten Soldier"));
+    assert_eq!(turn_in.kind, StepKind::TurnIn);
+    assert_eq!(turn_in.target.as_ref().unwrap().id, 654121);
+    let lua = saved_dungeon_guide(&conn, &ov, &req, &out, &[92100]);
+    assert!(lua.contains("kill a Forgotten Soldier"));
+}
