@@ -334,6 +334,9 @@ impl Planner<'_> {
         if !sim.availability().valid(s, stop) {
             return Outcome::Invalid(self.why_invalid(s, stop));
         }
+        if stop.kind == Kind::Hearth && sim.at_bound_inn(s) {
+            return Outcome::Skipped("already at the bound inn");
+        }
         // A flight path at hand (on foot too): a detour to it, as one learned on the way.
         let detour = (self.explicit
             && stop.kind == Kind::LearnFlight
