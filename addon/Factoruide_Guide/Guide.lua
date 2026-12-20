@@ -12,6 +12,12 @@ local QuestLog = FG.QuestLog
 local Guide = {}
 FG.Guide = Guide
 
+-- A UI reload can still have the previous TOC until the client restarts.
+function FG.DungeonHint(step)
+    local hint = step.di and FG.DungeonRooms and FG.DungeonRooms[step.q]
+    if hint then return hint[1], hint[2] end
+end
+
 local L = {
     recommended = T("Level %d recommended, you are %d"),
     todo = T("To do"),
@@ -749,9 +755,8 @@ end
 function Distance(step)
     if not step.m or not C_Map.GetWorldPosFromMapPos then return nil end
     local playerMap = C_Map.GetBestMapForUnit("player")
-    if step.di and playerMap ~= step.m then return nil end
     local pos = playerMap and C_Map.GetPlayerMapPosition(playerMap, "player")
-    if not pos or (step.di and pos.x == 0 and pos.y == 0) then return nil end
+    if not pos or not FG.Compass.OnFloor(step, playerMap, pos) then return nil end
     local c1, w1 = C_Map.GetWorldPosFromMapPos(playerMap, pos)
     local c2, w2 = C_Map.GetWorldPosFromMapPos(step.m, CreateVector2D(step.x / 100, step.y / 100))
     if not c1 or c1 ~= c2 or not w1 or not w2 then return nil end
@@ -836,7 +841,8 @@ end
 --- has no other place.
 function Guide:SpotPlaces()
     local step = route and spot.index and route.steps[spot.index]
-    if not step or step.di or not step.spots then return nil end
+    if self.view and self.view.target and self.view.target.di then return nil end
+    if not step or not step.spots then return nil end
     return Places(step), spot.at
 end
 

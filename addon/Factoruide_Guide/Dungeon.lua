@@ -2,7 +2,7 @@
 -- a required boss order. Show the short cue on the task and the rest on hover.
 local FG = Factoruide
 
-local rooms = {
+FG.DungeonRooms = {
     -- Blackrock Depths. https://www.wowhead.com/classic/guide/blackrock-depths-detention-block-dungeon-strategy-wow-classic
     [82062] = {
         "Instance entrance",
@@ -46,7 +46,7 @@ local rooms = {
     },
     [4134] = {
         "Grim Guzzler cellar",
-        "Cross from the Manufactory into the bar. Find the Thunderbrew kegs downstairs. Break the kegs together and loot the recipe from the guards.",
+        "Cross from the Manufactory into the bar. Find the Thunderbrew kegs in the lower storage room. Break the kegs together and loot the recipe from the guards.",
     },
     [4136] = {
         "Grim Guzzler",
@@ -177,7 +177,5 @@ local rooms = {
     },
 }
 
-function FG.DungeonHint(step)
-    local hint = step.di and rooms[step.q]
-    if hint then return hint[1], hint[2] end
-end
+-- Elven Legends has a second faction pickup for the same remains.
+FG.DungeonRooms[7482] = FG.DungeonRooms[7481]

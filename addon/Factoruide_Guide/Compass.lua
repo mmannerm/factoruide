@@ -75,6 +75,12 @@ local attached
 --- game's facing: radians counter-clockwise from north), counter-clockwise, 0 = straight ahead.
 function Compass.Angle(dn, dw, facing) return (math.atan2(dw, dn) - facing) % TWO_PI end
 
+--- World positions can coincide on different floors. Some instances report
+--- the map origin instead of a live player position.
+function Compass.OnFloor(step, map, pos)
+    return not step.di or (step.m == map and pos and not (pos.x == 0 and pos.y == 0))
+end
+
 --- World position (continent, north, west) of a map point.
 function Compass.World(map, x, y)
     if not map or not x or not C_Map.GetWorldPosFromMapPos then return nil end
@@ -514,7 +520,7 @@ function Compass:Draw()
     local target, any = nil, false
     if continent and facing then
         local function Add(p, tier)
-            if p.di and (p.m ~= map or (pos.x == 0 and pos.y == 0)) then return end
+            if not Compass.OnFloor(p, map, pos) then return end
             if not Place(p, continent, pn, pw, facing) then return end
             any = true
             if tier == "target" then

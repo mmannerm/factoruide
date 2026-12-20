@@ -4215,6 +4215,11 @@ do
     assert(stop.kind == "objective" and stop.hold and stop.questID == 8102 and stop.radius, "an objective held")
     onQuest[8102] = nil
 
+    local before = #sent
+    FG.Pathing:SetTarget({ di = true, m = 242, x = 56.1, y = 31.25 })
+    assert(current == nil and ended == "cancelled" and #sent == before, "no outdoor path to an instance floor")
+    FG.Guide:PointToStep(1)
+    assert(current, "outdoor path resumed")
     FG:Set("spfLink", false)
     assert(current == nil and ended == "cancelled", "unlinked: cancelled")
     FG:Set("spfLink", nil)
@@ -5068,7 +5073,7 @@ assert(alerts == 1, "the low health alert back on show")
 -- Two instance floors can occupy the same world coordinates. Pins stay on
 -- their floor even when no player position is available for a bearing.
 do
-    local previous = FG.Guide:Route()
+    local previous = FG.Guide:RouteName()
     local getMap, getPos = C_Map.GetBestMapForUnit, C_Map.GetPlayerMapPosition
     local acquire, mapId = WorldMapFrame.AcquirePin, WorldMapFrame.GetMapID
     local playerFloor, shownFloor, pin = 242, 242
@@ -5096,9 +5101,19 @@ do
     end
     FG:Set("arrowShown", true)
     useRoute("floor-test")
+    assert(waypoint and waypoint.m == 1427, "guide sets the entrance waypoint outside")
+    C_Map.GetUserWaypoint = function()
+        if waypoint then return { uiMapID = waypoint.m, position = CreateVector2D(waypoint.x, waypoint.y) } end
+    end
     inside = true
     fire("ZONE_CHANGED_NEW_AREA")
     FG.Guide:Refresh()
+    assert(not waypoint, "release the entrance waypoint inside")
+    FG.Guide:PointToStep(1)
+    waypoint = { m = 1427, x = 0.7, y = 0.4 }
+    FG.Guide:PointToStep(2)
+    assert(waypoint and waypoint.x == 0.7, "leave a replacement waypoint alone")
+    C_Map.GetUserWaypoint = nil
     assert(pins == 1 and pin.kind == "current" and pin.x == 0.561 and pin.y == 0.3125, "only the current floor")
     assert(pin.text:find("Black Anvil") and not FG.Guide.view.distance, "room directions without a position")
     local arrow
@@ -5137,12 +5152,7 @@ do
     FG:Set("arrowShown", nil)
     C_Map.GetBestMapForUnit, C_Map.GetPlayerMapPosition = getMap, getPos
     WorldMapFrame.AcquirePin, WorldMapFrame.GetMapID = acquire, mapId
-    for name, r in pairs(FG.Routes) do
-        if r == previous then
-            useRoute(name)
-            break
-        end
-    end
+    useRoute(previous)
     FG.Routes["floor-test"] = nil
 end
 WorldMapFrame.IsShown = function() return false end
