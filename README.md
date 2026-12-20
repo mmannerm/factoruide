@@ -45,6 +45,9 @@ zones to do, the level to reach before moving on from each, and where the XP is.
   a required quest missing. Each selected quest can have an inclusive minimum and/or maximum
   turn-in level, before reward XP; its prerequisites may be done earlier. Tight deadlines can
   displace optional quests.
+- **Attunement to the Core**: in Forever, Lothos may not offer #7848. Until accepted, even
+  a saved must-have becomes an optional reminder on Blackrock Depths runs. You can still
+  target the quest directly in an objective guide or keep it in a hand-edited route.
 - **Reputation-repair quests**: Forever's Traitor to the Bloodsail (#9259) is considered only
   for a saved solo character recorded below Neutral with Booty Bay. Unknown standing does not
   establish eligibility; modeled reputation gains can close the pickup before you reach it.
