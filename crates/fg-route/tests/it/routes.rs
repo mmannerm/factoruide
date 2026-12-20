@@ -5865,3 +5865,51 @@ giver = 16399
             .contains_key(&9259)
     );
 }
+
+#[test]
+fn binding_at_an_inn_saves_both_hearth_cooldowns_for_a_real_return() {
+    use fg_route::export::StepKind;
+    use job::RouteStep;
+    let mut p = leveling(24).inn("Barrens Inn", 3, 54.0, 54.0).build();
+    p.model.recall = Some(1);
+    let bind = Stop {
+        kind: Kind::Bind,
+        index: 1,
+    };
+    let mut trace = Vec::new();
+    let route = [
+        bind,
+        Stop {
+            kind: Kind::Hearth,
+            index: 0,
+        },
+        Stop {
+            kind: Kind::Hearth,
+            index: 1,
+        },
+    ];
+    assert!(planner(&p).simulate(&route, Some(&mut trace)).is_some());
+    assert!(!trace.iter().any(|t| matches!(t.event, Event::Hearth { .. })));
+    let editor = job::Editor::from_prepared(p);
+    for recall in [false, true] {
+        let steps = [
+            RouteStep::FlightMaster { node: 25 },
+            RouteStep::Bind { inn: 600_001 },
+            RouteStep::Hearth { recall },
+            RouteStep::Fly { from: 25, to: 23 },
+            RouteStep::Hearth { recall },
+        ];
+        let report = editor.simulate(&steps, &fg_route::model::Names::default());
+        assert_eq!(report.errors, 0);
+        assert_eq!(report.steps[2].status, "skipped");
+        assert_eq!(report.steps[4].status, "done");
+        let route = editor.save(&steps, vec![]).unwrap().route;
+        let travel: Vec<_> = route
+            .steps
+            .iter()
+            .map(|s| s.kind)
+            .filter(|k| matches!(k, StepKind::Bind | StepKind::Hearth | StepKind::Fly))
+            .collect();
+        assert_eq!(travel, [StepKind::Bind, StepKind::Fly, StepKind::Hearth]);
+    }
+}

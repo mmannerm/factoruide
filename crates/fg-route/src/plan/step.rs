@@ -418,6 +418,11 @@ impl Simulator<'_> {
     /// hopeless are given up before and after: the next stop is judged (`valid`) on the log left
     /// once the level reached here has made some of them gray, as the player would see it.
     pub(crate) fn apply(&self, s: &mut State, stop: Stop, mut trace: Option<&mut Vec<Timed>>) {
+        // A route edit or optimizer move can leave a return immediately after binding.
+        // Don't spend either cooldown or interrupt an escort when there is no trip.
+        if stop.kind == Kind::Hearth && self.at_bound_inn(s) {
+            return;
+        }
         let traced = trace.is_some();
         let mut record = recorder(&mut trace);
         self.abandon_hopeless(s, &mut record);
@@ -670,6 +675,10 @@ impl Simulator<'_> {
                 zone,
             },
         );
+    }
+
+    pub(crate) fn at_bound_inn(&self, s: &State) -> bool {
+        s.inside.is_none() && s.pos == self.model.inns[s.bind].pos
     }
 
     /// Back to the inn the hearthstone is bound to, with the hearthstone or Astral Recall
