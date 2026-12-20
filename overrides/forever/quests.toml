@@ -225,7 +225,7 @@ objectives = [{ type = "trigger", text = "15 Patients Saved!", at = { zone = 45,
 [[quest]]
 id = 4903
 start_npc = [9077]
-pickup_text = "In Kargath, finish Warlord Goretooth's dialogue even if he has no quest marker. Use Warlord Goretooth's Command to start Warlord's Command before entering Lower Blackrock Spire."
+pickup_text = "Finish Warlord Goretooth's dialogue in Kargath. Right-click the letter (Warlord Goretooth's Command) in your bags to accept Warlord's Command before Lower Blackrock Spire."
 turnin_note = "For the Onyxia chain, take Eitrigg's Wisdom here, talk to Eitrigg in Orgrimmar and take For The Horde! from Thrall before the Upper Spire run for Rend."
 
 # https://www.wowhead.com/forever/quest=5125/aurius-reckoning
