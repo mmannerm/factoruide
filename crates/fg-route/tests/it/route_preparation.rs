@@ -156,6 +156,18 @@ fn logged_outdoor_prerequisites_unlock_one_blackrock_depths_visit() {
     let lua = saved_dungeon_guide(&conn, &ov, &req, &out, &[3906, 3907, 4061, 4062, 4063, 7201, 82062]);
     assert!(lua.contains("central island") && lua.contains("Stay outside the instance"));
     assert!(lua.contains("Overmaster Pyron") && lua.contains("Ever After") && lua.contains("The Last Element"));
+    let entrance = lua.lines().find(|line| line.contains("k = \"dungeon\"")).unwrap();
+    assert!(entrance.contains("m = 1427,") && !entrance.contains("di = true"));
+    let inside = |id| {
+        lua.lines()
+            .find(|line| line.contains(&format!("q = {id},")) && line.contains("di = true"))
+            .unwrap()
+    };
+    assert!(inside(3907).contains("m = 242, x = 56.1, y = 31.25"));
+    assert!(
+        !inside(82062).contains(" m = "),
+        "no outdoor entrance pin for the Traveler"
+    );
 }
 
 #[test]

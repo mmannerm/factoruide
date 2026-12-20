@@ -12,6 +12,12 @@ local QuestLog = FG.QuestLog
 local Guide = {}
 FG.Guide = Guide
 
+-- A UI reload can still have the previous TOC until the client restarts.
+function FG.DungeonHint(step)
+    local hint = step.di and FG.DungeonRooms and FG.DungeonRooms[step.q]
+    if hint then return hint[1], hint[2] end
+end
+
 local L = {
     recommended = T("Level %d recommended, you are %d"),
     todo = T("To do"),
@@ -750,7 +756,7 @@ function Distance(step)
     if not step.m or not C_Map.GetWorldPosFromMapPos then return nil end
     local playerMap = C_Map.GetBestMapForUnit("player")
     local pos = playerMap and C_Map.GetPlayerMapPosition(playerMap, "player")
-    if not pos then return nil end
+    if not pos or not FG.Compass.OnFloor(step, playerMap, pos) then return nil end
     local c1, w1 = C_Map.GetWorldPosFromMapPos(playerMap, pos)
     local c2, w2 = C_Map.GetWorldPosFromMapPos(step.m, CreateVector2D(step.x / 100, step.y / 100))
     if not c1 or c1 ~= c2 or not w1 or not w2 then return nil end
@@ -835,6 +841,7 @@ end
 --- has no other place.
 function Guide:SpotPlaces()
     local step = route and spot.index and route.steps[spot.index]
+    if self.view and self.view.target and self.view.target.di then return nil end
     if not step or not step.spots then return nil end
     return Places(step), spot.at
 end
@@ -845,12 +852,24 @@ local function SetWaypoint(step)
         waypointStep = nil
         return
     end
+    if step and step.di then
+        -- The native waypoint can keep pointing outside. Remove only our own pin.
+        local pin = waypointStep and C_Map.GetUserWaypoint and C_Map.GetUserWaypoint()
+        if pin and pin.uiMapID == waypointStep.m and pin.position and C_Map.ClearUserWaypoint then
+            local x, y = pin.position:GetXY()
+            if math.abs(x * 100 - waypointStep.x) < 0.001 and math.abs(y * 100 - waypointStep.y) < 0.001 then
+                C_Map.ClearUserWaypoint()
+            end
+        end
+        waypointStep = nil
+        return
+    end
     if not FG:Get("uiShown") or not step or not step.m or not FG:Get("waypoints") or step == waypointStep then
         return
     end
-    waypointStep = step
     -- Map pins need a client that has them (not Classic Era).
     if C_Map.CanSetUserWaypointOnMap and C_Map.CanSetUserWaypointOnMap(step.m) then
+        waypointStep = step
         C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(step.m, step.x / 100, step.y / 100))
         if C_SuperTrack then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
     end
@@ -955,6 +974,8 @@ local function TaskView(step, index, withProgress)
     else
         v.name = step.t
     end
+    local room = FG.DungeonHint(step)
+    if room then v.sub = room .. (v.sub and (" • " .. v.sub) or "") end
     FG.Group:Chips(step, index, function(text, color) Chip(v, text, color) end, IsDone(step, index))
     -- Drawn after the name (the name alone goes to the compass and the arrow).
     v.mark = NoteMark(step)
@@ -1068,6 +1089,8 @@ function Guide:StepTooltip(owner, index)
     if not step then return end
     GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
     GameTooltip:AddLine(step.t, 1, 1, 1, true)
+    local _, directions = FG.DungeonHint(step)
+    if directions then GameTooltip:AddLine(directions, 0.5, 1, 0.9, true) end
     -- Its quest notes, the one that matters most first (as the app sorts them).
     for _, n in ipairs(step.nt or {}) do
         local level = math.max(1, math.min(3, tonumber(n.l) or 1))
@@ -1187,7 +1210,6 @@ function Guide:Refresh()
     AlongTheWay(false)
     if FG.TargetMacro then FG.TargetMacro:SetSteps(todo) end
     if FG.ItemButton then FG.ItemButton:SetSteps(todo) end
-    if FG.MapPins then FG.MapPins:Refresh() end
     if not target then
         target, targetIndex = route.steps[state.step], state.step
     end
@@ -1195,8 +1217,8 @@ function Guide:Refresh()
     if pointed then
         target, targetIndex = route.steps[pointed], pointed
     end
-    local hasSpots = target.spots ~= nil
-    local place = SpotTarget(target, targetIndex)
+    local hasSpots = not target.di and target.spots ~= nil
+    local place = target.di and target or SpotTarget(target, targetIndex)
     if detour and (Distance(detour) or math.huge) < DETOUR_ARRIVED then detour = nil end
     if detour then place = detour end
     for _, v in ipairs(view.tasks) do
@@ -1270,6 +1292,7 @@ function Guide:Refresh()
             local v = TaskView(route.steps[i], i, false)
             table.insert(points, {
                 m = step.m,
+                di = step.di,
                 x = step.x,
                 y = step.y,
                 index = i,
@@ -1307,6 +1330,7 @@ function Guide:Refresh()
         FG.Compass:SetPoints(points)
     end
     self.view = view
+    if FG.MapPins then FG.MapPins:Refresh() end
     ui:Render(view)
 end
 
@@ -2030,8 +2054,9 @@ end
 --- have moved or cleared it.
 function Guide:PointToStep(index)
     local step = route and route.steps[index]
-    if not step or not step.m then return end
-    pointed, detour, waypointStep = index, nil, nil
+    if not step or not (step.m or step.di) then return end
+    if not step.di then waypointStep = nil end
+    pointed, detour = index, nil
     self:Refresh()
 end
 

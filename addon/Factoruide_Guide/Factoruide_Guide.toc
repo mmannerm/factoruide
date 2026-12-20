@@ -34,6 +34,7 @@ TalentBuilds_classic.lua
 TalentBuilds_tbc.lua
 Automation.lua
 Group.lua
+Dungeon.lua
 Guide.lua
 Card.lua
 Mini.lua
