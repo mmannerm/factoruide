@@ -44,7 +44,12 @@ local function Update(self, elapsed)
     local continent, pn, pw = FG.Compass.World(map, pos and pos.x, pos and pos.y)
     local c2, tn, tw = FG.Compass.World(target.m, target.x / 100, target.y / 100)
     local facing = GetPlayerFacing and GetPlayerFacing()
-    if not continent or continent ~= c2 or not facing then
+    if
+        not continent
+        or continent ~= c2
+        or not facing
+        or (target.di and (map ~= target.m or (pos.x == 0 and pos.y == 0)))
+    then
         self.arrow:Hide()
         self.check:Hide()
         self.distance:SetText(L.elsewhere)

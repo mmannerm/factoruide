@@ -179,8 +179,11 @@ local targetNpc
 --- The place the guide points at (nil: none), with what stands there: { title, kind (a step's
 --- or a compass place's), q (its quest), npc (its NPC ID) }.
 function Pathing:SetTarget(place, step, info)
-    SetWalk(place, step)
     targetNpc = place and info and info.npc or nil
+    -- Preserve NPC highlighting, but never build an outdoor walk or send an
+    -- instance floor to the external travel planner.
+    if place and place.di then place = nil end
+    SetWalk(place, step)
     if FG.NpcMark then FG.NpcMark:SetNpc(targetNpc) end
     local api = self:SpfLinked() and API()
     if not api then return end

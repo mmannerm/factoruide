@@ -514,6 +514,7 @@ function Compass:Draw()
     local target, any = nil, false
     if continent and facing then
         local function Add(p, tier)
+            if p.di and (p.m ~= map or (pos.x == 0 and pos.y == 0)) then return end
             if not Place(p, continent, pn, pw, facing) then return end
             any = true
             if tier == "target" then

@@ -219,7 +219,10 @@ pub fn to_lua(routes: &[Route]) -> String {
             if let Some(slot) = s.slot {
                 fields.push(format!("slot = {slot}"));
             }
-            if let Some(m) = &s.map {
+            // The outdoor position of an inside step is only a planning proxy (the
+            // instance entrance). Leave unmapped rooms unpinned.
+            let point = if s.inside { &s.floor } else { &s.map };
+            if let Some(m) = point {
                 fields.push(format!("m = {}, x = {}, y = {}", m.ui_map, m.x, m.y));
             }
             // The walk to it (world x, y): where it starts and turns, for the compass.

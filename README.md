@@ -39,7 +39,11 @@ zones to do, the level to reach before moving on from each, and where the XP is.
 - **Your zones**: click the map to prefer the zones you like and exclude the ones you don't want
   to see again.
 - **Your dungeons**: force or exclude each dungeon, do the worthwhile ones in a group, take their
-  quests a few levels ahead.
+  quests a few levels ahead. In newly exported guides, open the matching dungeon floor to see
+  numbered quest pins. Select a task to aim at it. The compass and optional arrow need a live
+  position on that floor and point straight to the target, including through walls. A pin may
+  show just one spawn or part of a quest. Hover over a task for available room directions
+  (English, selected quests). Tasks without a known position stay unpinned.
 - **Your quests**: search a must-have quest by name or ID (bottom of the new guide page). The guide
   includes its prerequisites and finishes the chain, even past your target level. It cannot be saved with
   a required quest missing. Each selected quest can have an inclusive minimum and/or maximum

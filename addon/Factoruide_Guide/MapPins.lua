@@ -56,10 +56,12 @@ local Provider = CreateFromMixins and CreateFromMixins(MapCanvasDataProviderMixi
 
 --- Position of a step on map `mapID` (any map of the same continent), or nil.
 local function PositionOn(step, mapID)
-    if not step.m or not C_Map.GetWorldPosFromMapPos then return nil end
+    if not step.m then return nil end
     if step.m == mapID then return step.x / 100, step.y / 100 end
+    -- Multiple floors can share world coordinates. Never project a dungeon pin.
+    if step.di or not C_Map.GetWorldPosFromMapPos or not C_Map.GetMapPosFromWorldPos then return nil end
     local continent, world = C_Map.GetWorldPosFromMapPos(step.m, CreateVector2D(step.x / 100, step.y / 100))
-    if not continent then return nil end
+    if not continent or not world then return nil end
     local _, pos = C_Map.GetMapPosFromWorldPos(continent, world, mapID)
     if not pos then return nil end
     local x, y = pos:GetXY()
@@ -75,19 +77,30 @@ function Provider:RefreshAllData()
     if not FG:Get("uiShown") or not FG:Get("mapPins") or not route then return end
     local mapID = self:GetMap():GetMapID()
     local first = FG.Guide:CurrentStep()
-    local n, shown = 0, 0
+    local view = FG.Guide.view
+    local selected = view and view.target and view.target.di and view.targetIndex
+    local function Pin(step, number, current)
+        local x, y = PositionOn(step, mapID)
+        if not x then return end
+        local _, directions = FG.DungeonHint(step)
+        local text = directions and (step.t .. "\n" .. directions) or step.t
+        self:GetMap():AcquirePin("FGStepPinTemplate", x, y, number, text, current and "current" or nil)
+    end
+    local n, selectedNumber = 0, nil
     for i = first, #route.steps do
         local step = route.steps[i]
         if not step.bg then
             n = n + 1
-            local x, y = PositionOn(step, mapID)
-            if x then
-                self:GetMap():AcquirePin("FGStepPinTemplate", x, y, n, step.t, i == first and "current" or nil)
-                shown = shown + 1
+            if i == selected then
+                selectedNumber = n
+            else
+                Pin(step, n, not selected and i == first)
             end
             if n >= FG:Get("mapPinsCount") then break end
         end
     end
+    -- A selected room can be outside the lookahead or share a spot with a later step.
+    if selected then Pin(view.target, selectedNumber or "*", true) end
     -- The other places of the mobs of the step the compass points at.
     local places, at = FG.Guide:SpotPlaces()
     for i, place in ipairs(places or {}) do

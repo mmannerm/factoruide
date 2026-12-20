@@ -5065,6 +5065,86 @@ fire("UNIT_HEALTH", "player")
 health = 10
 fire("UNIT_HEALTH", "player")
 assert(alerts == 1, "the low health alert back on show")
+-- Two instance floors can occupy the same world coordinates. Pins stay on
+-- their floor even when no player position is available for a bearing.
+do
+    local previous = FG.Guide:Route()
+    local getMap, getPos = C_Map.GetBestMapForUnit, C_Map.GetPlayerMapPosition
+    local acquire, mapId = WorldMapFrame.AcquirePin, WorldMapFrame.GetMapID
+    local playerFloor, shownFloor, pin = 242, 242
+    FG.Routes["floor-test"] = {
+        race = 7,
+        class = 8,
+        faction = "Alliance",
+        fromLevel = 1,
+        toLevel = 60,
+        steps = {
+            { k = "dungeon", t = "Depths", lvl = 55, m = 1427, x = 35, y = 85 },
+            { k = "objective", t = "Incendius", q = 3907, di = true, lvl = 55, m = 242, x = 56.1, y = 31.25 },
+            { k = "objective", t = "Fragment", q = 97197, di = true, lvl = 55, m = 243, x = 82, y = 12 },
+            { k = "objective", t = "Recipe", q = 4134, di = true, lvl = 55 },
+        },
+    }
+    C_Map.GetBestMapForUnit = function() return playerFloor end
+    C_Map.GetPlayerMapPosition = function() return nil end
+    WorldMapFrame.GetMapID = function() return shownFloor end
+    WorldMapFrame.AcquirePin = function(_, template, x, y, n, text, kind)
+        if template == "FGStepPinTemplate" then
+            pins = pins + 1
+            pin = { x = x, y = y, text = text, kind = kind }
+        end
+    end
+    FG:Set("arrowShown", true)
+    useRoute("floor-test")
+    inside = true
+    fire("ZONE_CHANGED_NEW_AREA")
+    FG.Guide:Refresh()
+    assert(pins == 1 and pin.kind == "current" and pin.x == 0.561 and pin.y == 0.3125, "only the current floor")
+    assert(pin.text:find("Black Anvil") and not FG.Guide.view.distance, "room directions without a position")
+    local arrow
+    for _, f in ipairs(frames) do
+        if f._name == "FactoruideArrow" then arrow = f end
+    end
+    local visible
+    arrow.arrow.Show = function() visible = true end
+    arrow.arrow.Hide = function() visible = false end
+    local function draw()
+        visible = nil
+        arrow:GetScript("OnUpdate")(arrow, 1)
+        return visible
+    end
+    GetPlayerFacing = function() return 0 end
+    assert(draw() == false, "no direction without a player position")
+    C_Map.GetPlayerMapPosition = function()
+        local pos = CreateVector2D(0.3, 0.4)
+        pos.x, pos.y = pos:GetXY()
+        return pos
+    end
+    assert(draw(), "arrow works on the right floor")
+    FG.Guide:PointToStep(3)
+    assert(FG.Arrow:Target().m == 243 and draw() == false and not FG.Guide.view.distance, "no cross-floor bearing")
+    shownFloor = 243
+    provider:RefreshAllData()
+    assert(pins == 1 and pin.kind == "current" and pin.text:find("Magmus"), "selected floor pin")
+    playerFloor = 243
+    assert(draw(), "bearing resumes after taking the stairs")
+    FG.Guide:PointToStep(4)
+    assert(not FG.Arrow:Target() and FG.Guide.view.targetIndex == 4, "no fake pin for the recipe")
+    local room, hint = FG.DungeonHint(FG.Guide.view.target)
+    assert(room:find("cellar") and hint:find("kegs"), "directions for an unmapped room")
+    arrow.arrow.Show, arrow.arrow.Hide = nil, nil
+    inside, GetPlayerFacing = false, nil
+    FG:Set("arrowShown", nil)
+    C_Map.GetBestMapForUnit, C_Map.GetPlayerMapPosition = getMap, getPos
+    WorldMapFrame.AcquirePin, WorldMapFrame.GetMapID = acquire, mapId
+    for name, r in pairs(FG.Routes) do
+        if r == previous then
+            useRoute(name)
+            break
+        end
+    end
+    FG.Routes["floor-test"] = nil
+end
 WorldMapFrame.IsShown = function() return false end
 UIErrorsFrame, UnitHealth, UnitHealthMax, UnitIsDeadOrGhost = nil, nil, nil, nil
 StaticPopup_Hide = nil
