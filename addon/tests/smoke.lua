@@ -5696,6 +5696,107 @@ assert(char.guide.step == 4 and #rowsSince("step", mark) == 1, "a step marked by
 onQuest[9101] = nil
 print("collector steps ok")
 
+do
+    local run = SlashCmdList.FACTORUIDEDUNGEON
+    local oldLevel = playerLevel
+    playerLevel = 30
+    local pickup = { k = "accept", t = "A Vengeful Fate", q = 1102, lvl = 29, min = 29, m = 1426, x = 55, y = 47 }
+    local b = {
+        name = "Kraul",
+        level = 31,
+        prep = { pickup, { k = "accept", q = 9991, pre = { 9992 }, t = "Locked", m = 1426, x = 55, y = 47 } },
+        run = {
+            { k = "dungeon", t = "Enter", n = "Kraul", lvl = 31 },
+            { k = "objective", t = "Heart", q = 1102, external = true, di = true },
+            { k = "accept", t = "Scroll", q = 6522, di = true },
+        },
+        finish = { { k = "turnin", q = 1102, t = "Return" } },
+    }
+    local hybrid = {
+        race = 7,
+        class = 8,
+        faction = "Alliance",
+        fromLevel = 27,
+        toLevel = 60,
+        time = 22,
+        branches = { b },
+        spells = { 567 },
+        steps = {
+            { k = "accept", q = 9191, t = "Low green", lvl = 28, retire = 30 },
+            { k = "accept", q = 9192, t = "Solo", lvl = 30, alt = { 9993, 9193 }, es = true, kp = true, retire = 30 },
+            { k = "accept", q = 9193, t = "Planned alternative", lvl = 30 },
+        },
+    }
+    FG.Routes.hybrid = hybrid
+    useRoute("hybrid")
+    assert(char.guide.step == 2 and not FG.Guide:WantsQuest(9191), "outleveled leaf skipped")
+    local marks = char.guide.marks
+    run("")
+    FG.Guide:DungeonHints();
+    (function()
+        local oldID, oldAccept, oldCount = GetQuestID, AcceptQuest, C_QuestLog.GetNumQuestLogEntries
+        local accepted = 0
+        GetQuestID = function() return 1102 end
+        AcceptQuest = function() accepted = accepted + 1 end
+        C_QuestLog.GetNumQuestLogEntries = function() return 41, 35 end
+        fire("QUEST_DETAIL")
+        assert(accepted == 1 and not FG.Guide:OptionalPickup(9991), "eligible solo pickup only")
+        C_QuestLog.GetNumQuestLogEntries = function() return 36, 36 end
+        fire("QUEST_DETAIL")
+        C_QuestLog.GetNumQuestLogEntries = oldCount
+        playerLevel = 34
+        fire("QUEST_DETAIL")
+        playerLevel = 28
+        fire("QUEST_DETAIL")
+        playerLevel = 30
+        pickup.es = true
+        fire("QUEST_DETAIL")
+        pickup.es = nil
+        for i = 1, 4 do
+            table.insert(b.prep, { k = "accept", q = 9900 + i })
+            onQuest[9900 + i] = true
+        end
+        fire("QUEST_DETAIL")
+        assert(accepted == 1, "reserve log space and respect levels and escorts")
+        for i = 1, 4 do
+            table.remove(b.prep)
+            onQuest[9900 + i] = nil
+        end
+        GetQuestID, AcceptQuest = oldID, oldAccept
+        Click("Dungeons")
+        assert(FG.Guide:OptionalPickup(9993) == false and FG.Guide:WantsQuest(9192))
+        assert(FG.Guide:OptionalPickup(9193) == nil and FG.Guide:WantsQuest(9193))
+        Click("Local prep")
+        assert(FG.Guide:Route().spells == hybrid.spells and FG.Guide:OptionalPickup(9192) == false)
+        assert(FG.Guide:WantsQuest(1102))
+        Click("Solo")
+        assert(FG.Guide:Route() == hybrid and char.guide.step == 2)
+        FG.Guide:ToggleMode()
+        Click("Dungeons")
+        Click("Run dungeon")
+        assert(FG.Guide:Route().steps[1].k == "dungeon")
+        Click("Solo")
+        FG.Guide:ToggleMode()
+    end)()
+    run("here 1")
+    assert(FG.Guide:WantsQuest(1102) and not FG.Guide:WantsQuest(9991), "only eligible local pickups")
+    run("1")
+    assert(#FG.Guide:Route().steps == 2, "no heart without pickup; keep inside starter")
+    run("back")
+    assert(FG.Guide:Route() == hybrid and char.guide.step == 2 and char.guide.marks == marks, "restore solo progress")
+    run("here 1")
+    onQuest[1102] = true
+    FG.Guide:Advance()
+    assert(FG.Guide:Route() == hybrid and char.guide.step == 2, "auto resume after pickup")
+    run("1")
+    assert(#FG.Guide:Route().steps == 3, "taken quest in dungeon")
+    useRoute("step-test")
+    assert(not char.guide.excursion and char.guide.saved.hybrid.marks == marks, "switch saves solo, not excursion")
+    FG.Routes.hybrid = nil
+    onQuest[1102] = nil
+    playerLevel = oldLevel
+end
+
 -- Flights: from the flight master to the landing.
 local onTaxi = false
 UnitOnTaxi = function() return onTaxi end

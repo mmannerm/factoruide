@@ -358,6 +358,7 @@ end
 function Mini:Create(guideState)
     state = guideState
     CreateStrip()
+    strip.trip = FG.DungeonPicker and FG.DungeonPicker:Bar(strip)
     CreateTags()
     CreateDrop()
     CreateAhead()
@@ -592,6 +593,7 @@ function Mini:Render(view)
     end
     strip.index = main and main.index
     if view.message or not main then
+        if strip.trip then FG.DungeonPicker:Draw(strip.trip, strip, "BOTTOM", -4) end
         strip.dot:Hide()
         strip.verb:SetText("FACTORUIDE")
         strip.name:SetText(view.message or "")
@@ -671,7 +673,8 @@ function Mini:Render(view)
     local y = -4
     if DrawTags(view, main) then y = y - 22 end
     DrawXp(y)
-    DrawDrop(view, y - 8)
+    local trip = strip.trip and FG.DungeonPicker:Draw(strip.trip, strip, "BOTTOM", y - 8) or 0
+    DrawDrop(view, y - 8 - trip)
 
     aheadBar:SetShown(view.ahead ~= nil)
     if view.ahead then

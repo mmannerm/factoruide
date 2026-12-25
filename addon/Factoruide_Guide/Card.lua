@@ -476,6 +476,7 @@ function Card:Create(guideState)
     FG:Draggable(frame, function(self) state.point = FG.PinTopLeft(self) or state.point end)
     frame.rows, frame.nextRows = {}, {}
     Header()
+    frame.trip = FG.DungeonPicker and FG.DungeonPicker:Bar(frame)
     Sections()
     Skin:Style(frame, "window", { frame.zone, frame.stepLine, frame.level, frame.planned })
     -- The tools show while the mouse is over the card.
@@ -521,6 +522,7 @@ function Card:Render(view)
     if resize then frame:Show() end
     if FG.Compass then FG.Compass:Free() end
 
+    local trip = frame.trip and FG.DungeonPicker:Draw(frame.trip, frame, "TOP", -54) or 0
     local sections = not view.message
     for _, f in ipairs({
         frame.stepLine,
@@ -539,6 +541,7 @@ function Card:Render(view)
     end
     frame.message:SetShown(not sections)
     if not sections then
+        if frame.trip then FG.DungeonPicker:Draw(frame.trip, frame, "BOTTOM", trip) end
         frame.zone:SetText("Factoruide")
         frame.message:SetText(view.message)
         for _, list in ipairs({ frame.rows, frame.nextRows }) do
@@ -555,7 +558,7 @@ function Card:Render(view)
         }) do
             f:Hide()
         end
-        if resize then frame:SetHeight(56 + (tonumber(frame.message:GetStringHeight()) or 24)) end
+        if resize then frame:SetHeight(56 + trip + (tonumber(frame.message:GetStringHeight()) or 24)) end
         return
     end
 
@@ -576,7 +579,7 @@ function Card:Render(view)
     frame.xp:SetPoint("TOPLEFT", PAD, y)
     frame.xp:SetPoint("TOPRIGHT", -PAD, y)
     if FG.XpPlan then FG.XpPlan:Draw(frame.xpBar, WIDTH - 2 * PAD) end
-    y = y - 12
+    y = y - 12 - trip
 
     frame.ahead:SetShown(view.ahead ~= nil)
     if view.ahead then
