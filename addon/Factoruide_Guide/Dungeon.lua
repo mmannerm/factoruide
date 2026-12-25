@@ -179,3 +179,191 @@ FG.DungeonRooms = {
 
 -- Elven Legends has a second faction pickup for the same remains.
 FG.DungeonRooms[7482] = FG.DungeonRooms[7481]
+
+-- Both guide layouts share a picker. Keep the original branch numbers for /fgd,
+-- but put the dungeons in leveling order here.
+local Skin = FG.Skin
+local Picker = {}
+FG.DungeonPicker = Picker
+local panel, current, selected, page
+local perPage = 8
+local modes = { here = "Local", prep = "Prep", run = "Run", turn = "Turn in", finish = "Finish" }
+
+local function Text(parent, label, color)
+    local t = Skin:Text(parent, 11, color)
+    t:SetText(label)
+    return t
+end
+
+local function Button(parent, label, width, click)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(width, 22)
+    Skin:Fill(b, "BACKGROUND", "accent", 0.15):SetAllPoints()
+    Skin:Fill(b, "HIGHLIGHT", "cyan", 0.25):SetAllPoints()
+    local font = Text(b, label, "text")
+    font:SetJustifyH("CENTER")
+    font:SetPoint("LEFT", 3, 0)
+    font:SetPoint("RIGHT", -3, 0)
+    font:SetWordWrap(false)
+    b:SetFontString(font)
+    b:SetText(label)
+    b:SetScript("OnClick", click)
+    return b
+end
+
+local function Resume()
+    if panel then panel:Hide() end
+    FG.Guide:ReturnToSolo()
+end
+
+local function Update()
+    local branches = FG.Guide:Branches()
+    if branches ~= current then
+        panel:Hide()
+        return
+    end
+    local total = math.ceil(#branches / perPage)
+    panel.pages:SetText(string.format("%d / %d", page, total))
+    panel.title:SetText(branches[selected].name)
+    for index, row in ipairs(panel.rows) do
+        local number = panel.order[(page - 1) * perPage + index]
+        row.number = number
+        row:SetShown(number ~= nil)
+        if number then
+            local b = branches[number]
+            local left, ready = FG.Guide:DungeonCounts(b)
+            row.chosen:SetShown(number == selected)
+            row.nameText:SetText(string.format("%d   %s", b.level, b.name))
+            row.status:SetText(left == 0 and Skin.Hex("green") .. "All picked up|r" or left .. " left")
+            row.ready:SetText(tostring(ready))
+        end
+    end
+end
+
+local function CreatePanel()
+    panel = CreateFrame("Frame", nil, FG.UIRoot, "BackdropTemplate")
+    panel:SetSize(414, 374)
+    panel:SetFrameStrata("DIALOG")
+    panel:SetClampedToScreen(true)
+    panel:EnableMouse(true)
+    panel:SetPoint("CENTER")
+    Skin:Style(panel, "panel")
+    Text(panel, "Dungeons", "gold"):SetPoint("TOPLEFT", 14, -14)
+    Button(panel, "Close", 60, function() panel:Hide() end):SetPoint("TOPRIGHT", -12, -9)
+    Text(panel, "Level    Dungeon", "muted"):SetPoint("TOPLEFT", 18, -44)
+    Text(panel, "Pickups", "muted"):SetPoint("TOPRIGHT", -94, -44)
+    Text(panel, "Turn-ins", "muted"):SetPoint("TOPRIGHT", -20, -44)
+    panel.rows = {}
+    for i = 1, perPage do
+        local row = CreateFrame("Button", nil, panel)
+        row:SetSize(390, 23)
+        row:SetPoint("TOPLEFT", 12, -61 - (i - 1) * 24)
+        row.chosen = Skin:Fill(row, "BACKGROUND", "blue", 0.45)
+        row.chosen:SetAllPoints()
+        Skin:Fill(row, "HIGHLIGHT", "cyan", 0.22):SetAllPoints()
+        row.nameText = Text(row, "", "text")
+        row.nameText:SetPoint("LEFT", 6, 0)
+        row.nameText:SetWidth(216)
+        row.status = Text(row, "", "text2")
+        row.status:SetPoint("RIGHT", -82, 0)
+        row.ready = Text(row, "", "green")
+        row.ready:SetPoint("RIGHT", -16, 0)
+        row:SetScript("OnClick", function(self)
+            selected = self.number
+            Update()
+        end)
+        panel.rows[i] = row
+    end
+    panel.pages = Text(panel, "", "text2")
+    panel.pages:SetPoint("TOPRIGHT", -55, -262)
+    local function Change(delta)
+        page = (page - 1 + delta) % math.ceil(#current / perPage) + 1
+        selected = panel.order[(page - 1) * perPage + 1]
+        Update()
+    end
+    Button(panel, "<", 30, function() Change(-1) end):SetPoint("TOPRIGHT", -102, -256)
+    Button(panel, ">", 30, function() Change(1) end):SetPoint("TOPRIGHT", -12, -256)
+    panel.title = Text(panel, "", "gold")
+    panel.title:SetPoint("TOPLEFT", 14, -262)
+    panel.title:SetWidth(260)
+    Button(panel, "Solo", 90, Resume):SetPoint("TOPLEFT", 12, -287)
+    for _, action in ipairs({
+        { "here", "Local prep", 106, 287 },
+        { "prep", "Full prep", 204, 287 },
+        { "run", "Run dungeon", 302, 287 },
+        { "turn", "Turn in", 204, 315 },
+        { "finish", "Finish quests", 302, 315 },
+    }) do
+        local mode, label, x, y = unpack(action)
+        local b = Button(panel, label, 96, function()
+            panel:Hide()
+            if FG.Guide:Branches() == current then FG.Guide:StartDungeonTrip(selected, mode) end
+        end)
+        b:SetPoint("TOPLEFT", x, -y)
+    end
+    Text(panel, "Local prep stays in this zone. Full prep may require travel.", "text2"):SetPoint("BOTTOMLEFT", 14, 12)
+end
+
+local function Open()
+    local branches, trip = FG.Guide:Branches()
+    if not branches or #branches == 0 then return end
+    if not panel then CreatePanel() end
+    if panel:IsShown() and current == branches then
+        panel:Hide()
+        return
+    end
+    if current ~= branches then
+        current = branches
+        panel.order = {}
+        for i in ipairs(branches) do
+            panel.order[i] = i
+        end
+        table.sort(panel.order, function(a, b)
+            if branches[a].level == branches[b].level then return a < b end
+            return branches[a].level < branches[b].level
+        end)
+        selected = panel.order[#branches]
+        for _, n in ipairs(panel.order) do
+            if branches[n].level >= UnitLevel("player") then
+                selected = n
+                break
+            end
+        end
+    end
+    if trip then selected = trip.number end
+    for i, n in ipairs(panel.order) do
+        if n == selected then page = math.ceil(i / perPage) end
+    end
+    panel:SetScale(FG:Get("scale"))
+    Update()
+    panel:Show()
+end
+
+function Picker:Bar(parent)
+    local bar = CreateFrame("Frame", nil, parent)
+    bar:SetSize(280, 22)
+    bar.solo = Button(bar, "Solo", 54, Resume)
+    bar.solo:SetPoint("LEFT")
+    bar.open = Button(bar, "Dungeons", 222, Open)
+    bar.open:SetPoint("RIGHT")
+    bar:SetScript("OnHide", function()
+        if panel then panel:Hide() end
+    end)
+    bar:Hide()
+    return bar
+end
+
+function Picker:Draw(bar, parent, edge, y)
+    local branches, trip = FG.Guide:Branches()
+    if not branches or #branches == 0 then
+        bar:Hide()
+        return 0
+    end
+    bar:ClearAllPoints()
+    bar:SetPoint("TOP", parent, edge, 0, y)
+    bar.solo:SetText(trip and "Solo" or Skin.Hex("green") .. "Solo|r")
+    bar.open:SetText(trip and (modes[trip.mode] .. " - " .. branches[trip.number].name) or "Dungeons")
+    bar:Show()
+    if panel and panel:IsShown() then Update() end
+    return 26
+end

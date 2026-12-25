@@ -31,6 +31,7 @@ local function dependencies(step, visit)
 end
 for _, r in ipairs({ solo, dungeons }) do
     for _, step in ipairs(r.steps) do
+        if step.q and (step.kp or step.rw) then leaf[step.q] = nil end
         dependencies(step, function(id) leaf[id] = nil end)
     end
 end

@@ -175,6 +175,7 @@ local OUTDATED_LEVELS = 4
 
 local state -- per character: { route = name, step = n, point = {...}, flightLearned = id }
 local route
+local keep, blocked = {}, {}
 local acceptIndex = {} -- quest -> index of its accept step
 local turninIndex = {} -- quest -> index of its turn-in step
 
@@ -395,7 +396,13 @@ function IsDone(step, index)
         return value ~= nil and value >= step.rep
     end
     -- Only optional leaf pickups get a cutoff. Keep active quests and their turn-ins.
-    if step.k == "accept" and step.retire and UnitLevel("player") >= step.retire and not QuestLog.IsOnQuest(q) then
+    if
+        step.k == "accept"
+        and step.retire
+        and not keep[q]
+        and UnitLevel("player") >= step.retire
+        and not QuestLog.IsOnQuest(q)
+    then
         return true, true
     end
     -- Planned well below our level: left behind (a character resuming the route, a quest
@@ -1586,6 +1593,7 @@ end
 function Guide:Go(n)
     if not route then return end
     state.step = math.max(1, math.min(n, #route.steps + 1))
+    if state.excursion and state.step > #route.steps then return self:ReturnToSolo() end
     browsing = true
     -- Arrived on a group done already: it stays shown until the player moves on.
     arrivedDone = false
@@ -1705,6 +1713,25 @@ local function UseRoute(name)
     name = route and name or nil
     SwitchProgress(name)
     state.route = name
+    -- Keep solo protections while the active indexes describe a temporary trip.
+    wipe(keep)
+    wipe(blocked)
+    if route and route.branches then
+        for _, s in ipairs(route.steps) do
+            if s.q and (s.kp or s.rw) then keep[s.q] = true end
+            if s.q and s.es then blocked[s.q] = true end
+            for _, id in ipairs(s.alt or {}) do
+                blocked[id] = true
+            end
+        end
+        for _, b in ipairs(route.branches) do
+            for _, steps in ipairs({ b.prep, b.run }) do
+                for _, s in ipairs(steps) do
+                    if s.q and s.es then blocked[s.q] = true end
+                end
+            end
+        end
+    end
     IndexRoute()
 end
 
@@ -1734,12 +1761,62 @@ local function LocalPrep(step)
     return ReadyReturn(step)
 end
 
-local function SideTrip(branch, mode, number)
-    if mode == "run" then
-        local missing = 0
+function Guide:Branches()
+    local main = state and FG.Routes and FG.Routes[state.route]
+    return main and main.branches, state and state.excursion
+end
+
+function Guide:DungeonCounts(branch)
+    local pickups, returns = 0, 0
+    for _, step in ipairs(branch.prep) do
+        if PendingPickup(step) then pickups = pickups + 1 end
+    end
+    for _, step in ipairs(branch.finish) do
+        if ReadyReturn(step) then returns = returns + 1 end
+    end
+    return pickups, returns
+end
+
+local function InWindow(branch, level) return level >= branch.level - 5 and level <= branch.level + 2 end
+
+-- The NPC has to offer this quest. Do not route the player away from solo steps.
+-- Cap extra prep quests at four and leave four slots immediately free.
+-- Future solo pickups can still use those slots.
+function Guide:OptionalPickup(id)
+    if not id or not route then return nil end
+    if QuestIndex(blocked, id) then return false end
+    local branches = self:Branches()
+    if not branches or QuestIndex(acceptIndex, id) then return nil end
+    local eligible, extras = nil, {}
+    for _, branch in ipairs(branches) do
         for _, step in ipairs(branch.prep) do
-            if PendingPickup(step) then missing = missing + 1 end
+            if step.k == "accept" then
+                local q = QuestId(step)
+                if q == id then
+                    if state.excursion or step.es or state.skippedQuests[q] then return false end
+                    eligible = eligible or (InWindow(branch, UnitLevel("player")) and LocalPrep(step))
+                elseif not QuestIndex(acceptIndex, q) and QuestLog.IsOnQuest(q) then
+                    extras[q] = true
+                end
+            end
         end
+    end
+    if not eligible then return eligible end
+    local count = 0
+    for _ in pairs(extras) do
+        count = count + 1
+    end
+    -- The Classic adapter exposes only the row count, including zone headers.
+    local entries, quests = (C_QuestLog.GetNumQuestLogEntries or GetNumQuestLogEntries)()
+    return count < 4 and (quests or entries) < 36
+end
+
+function Guide:StartDungeonTrip(number, mode)
+    local branches = self:Branches()
+    local branch = branches and branches[number]
+    if not branch then return end
+    if mode == "run" then
+        local missing = self:DungeonCounts(branch)
         if missing > 0 then
             FG:Print("%d optional pickups outstanding. Use /fgd prep %d to check before entering.", missing, number)
         end
@@ -1760,45 +1837,44 @@ local function SideTrip(branch, mode, number)
         end
     end
     if #steps == 0 then return FG:Print("No matching steps right now.") end
+    if mode == "run" and IsInInstance() and steps[2] then SetWaypoint(steps[2]) end
     RestoreSolo()
-    state.excursion = { farm = state.farm }
+    state.excursion = { farm = state.farm, number = number, mode = mode }
     for _, key in ipairs(PROGRESS) do
         state.excursion[key] = state[key]
     end
     state.step, state.marks, state.skippedQuests, state.handedIn, state.farm = 1, {}, {}, {}, nil
-    route = { steps = steps, levelsIgnored = true, fromLevel = branch.level, toLevel = branch.level }
+    route = {
+        spells = FG.Routes[state.route].spells,
+        steps = steps,
+        levelsIgnored = true,
+        fromLevel = branch.level,
+        toLevel = branch.level,
+    }
     IndexRoute()
-    if mode == "run" and IsInInstance() and steps[2] then state.marks[1] = "inside" end
+    if mode == "run" and IsInInstance() then state.marks[1] = "inside" end
     FG:Print("%s (%s). /fgd back resumes solo.", branch.name, mode)
     Guide:Resync(true)
 end
 
-local function Branches()
-    local main = state and FG.Routes and FG.Routes[state.route]
-    return main and main.branches
-end
-
 SLASH_FACTORUIDEDUNGEON1 = "/fgd"
 SlashCmdList.FACTORUIDEDUNGEON = function(msg)
-    local branches = Branches()
+    local branches = Guide:Branches()
     if not branches then return FG:Print("Select a hybrid guide in /fg first.") end
     if msg == "back" then return Guide:ReturnToSolo() end
     local mode, number = msg:match("^(%a*)%s*(%d+)%s*$")
     local branch = branches[tonumber(number)]
-    if branch and (mode == "prep" or mode == "here" or mode == "turn" or mode == "finish" or mode == "") then
-        return SideTrip(branch, mode == "" and "run" or mode, tonumber(number))
+    if
+        branch
+        and (mode == "run" or mode == "prep" or mode == "here" or mode == "turn" or mode == "finish" or mode == "")
+    then
+        return Guide:StartDungeonTrip(tonumber(number), mode == "" and "run" or mode)
     end
     FG:Print(
         "/fgd here N = local pickups, prep N = full prep, N = dungeon, turn N = ready returns, finish N = follow-ups, back = solo"
     )
     for i, b in ipairs(branches) do
-        local pickups, returns = 0, 0
-        for _, step in ipairs(b.prep) do
-            if PendingPickup(step) then pickups = pickups + 1 end
-        end
-        for _, step in ipairs(b.finish) do
-            if ReadyReturn(step) then returns = returns + 1 end
-        end
+        local pickups, returns = Guide:DungeonCounts(b)
         FG:Print("%d. %s (level %d) - %d pickups left, %d ready returns", i, b.name, b.level, pickups, returns)
     end
 end
@@ -1806,7 +1882,7 @@ end
 -- Surface local opportunities without moving the solo cursor or auto-accepting.
 local notices, lastMap, lastGuide = {}
 function Guide:DungeonHints()
-    local branches = Branches()
+    local branches = Guide:Branches()
     if not branches or state.excursion then return end
     local map, level = C_Map.GetBestMapForUnit("player"), UnitLevel("player")
     if not map then return end
@@ -1817,7 +1893,7 @@ function Guide:DungeonHints()
         local function Hint(step, mode)
             if step.m ~= map or notices[step] then return end
             if mode == "prep" then
-                if (step.k == "accept" and level > b.level + 2) or not LocalPrep(step) then return end
+                if (step.k == "accept" and not InWindow(b, level)) or not LocalPrep(step) then return end
                 mode = "here"
             elseif not ReadyReturn(step) then
                 return

@@ -5720,9 +5720,10 @@ do
         toLevel = 60,
         time = 22,
         branches = { b },
+        spells = { 567 },
         steps = {
             { k = "accept", q = 9191, t = "Low green", lvl = 28, retire = 30 },
-            { k = "accept", q = 9192, t = "Solo", lvl = 30 },
+            { k = "accept", q = 9192, t = "Solo", lvl = 30, alt = { 9993 }, es = true, kp = true, retire = 30 },
         },
     }
     FG.Routes.hybrid = hybrid
@@ -5730,7 +5731,51 @@ do
     assert(char.guide.step == 2 and not FG.Guide:WantsQuest(9191), "outleveled leaf skipped")
     local marks = char.guide.marks
     run("")
-    FG.Guide:DungeonHints()
+    FG.Guide:DungeonHints();
+    (function()
+        local oldID, oldAccept, oldCount = GetQuestID, AcceptQuest, C_QuestLog.GetNumQuestLogEntries
+        local accepted = 0
+        GetQuestID = function() return 1102 end
+        AcceptQuest = function() accepted = accepted + 1 end
+        C_QuestLog.GetNumQuestLogEntries = function() return 41, 35 end
+        fire("QUEST_DETAIL")
+        assert(accepted == 1 and not FG.Guide:OptionalPickup(9991), "eligible solo pickup only")
+        C_QuestLog.GetNumQuestLogEntries = function() return 36, 36 end
+        fire("QUEST_DETAIL")
+        C_QuestLog.GetNumQuestLogEntries = oldCount
+        playerLevel = 34
+        fire("QUEST_DETAIL")
+        playerLevel = 28
+        fire("QUEST_DETAIL")
+        playerLevel = 30
+        pickup.es = true
+        fire("QUEST_DETAIL")
+        pickup.es = nil
+        for i = 1, 4 do
+            table.insert(b.prep, { k = "accept", q = 9900 + i })
+            onQuest[9900 + i] = true
+        end
+        fire("QUEST_DETAIL")
+        assert(accepted == 1, "reserve log space and respect levels and escorts")
+        for i = 1, 4 do
+            table.remove(b.prep)
+            onQuest[9900 + i] = nil
+        end
+        GetQuestID, AcceptQuest = oldID, oldAccept
+        Click("Dungeons")
+        assert(FG.Guide:OptionalPickup(9993) == false and FG.Guide:WantsQuest(9192))
+        Click("Local prep")
+        assert(FG.Guide:Route().spells == hybrid.spells and FG.Guide:OptionalPickup(9192) == false)
+        assert(FG.Guide:WantsQuest(1102))
+        Click("Solo")
+        assert(FG.Guide:Route() == hybrid and char.guide.step == 2)
+        FG.Guide:ToggleMode()
+        Click("Dungeons")
+        Click("Run dungeon")
+        assert(FG.Guide:Route().steps[1].k == "dungeon")
+        Click("Solo")
+        FG.Guide:ToggleMode()
+    end)()
     run("here 1")
     assert(FG.Guide:WantsQuest(1102) and not FG.Guide:WantsQuest(9991), "only eligible local pickups")
     run("1")

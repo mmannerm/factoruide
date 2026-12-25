@@ -11,6 +11,10 @@ local function Skip() return IsShiftKeyDown() end
 local function Wanted(questID)
     if not FG:Get("autoAccept") then return false end
     if FG.Guide ~= nil and FG.Guide:IsEscort(questID) then return false end
+    if FG.Guide then
+        local optional = FG.Guide:OptionalPickup(questID)
+        if optional ~= nil then return optional end
+    end
     if FG:Get("routeQuestsOnly") then return FG.Guide ~= nil and FG.Guide:WantsQuest(questID) end
     return true
 end
