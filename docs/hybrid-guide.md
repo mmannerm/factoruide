@@ -6,7 +6,7 @@ Select the hybrid in /fg. The guide points out eligible dungeon pickups and read
 
 In solo mode with auto-accept enabled, speaking to a giver can collect eligible dungeon prep quests from five levels before through two levels after the planned run level. Hold Shift to opt out. Automatic extras stop at four active prep-only quests or 36 total quests out of 40. Explicit prep is manual planning and can use more slots. Item starts and special dialogue may still need your input.
 
-While following solo steps with auto-accept enabled, the arrow and waypoint can point to the closest eligible extra dungeon giver on the current map. The pickup button opens that dungeon. Click Solo to dismiss the suggestion for this zone visit. The solo task remains active, and directions return to it after pickup. Manual targets and dungeon trips take priority. Hold Shift to prevent a new suggestion.
+While following solo steps with auto-accept enabled, the arrow and waypoint can point to the closest eligible extra dungeon giver on the current map. The pickup button opens that dungeon. Click Solo to dismiss the giver for this zone visit. The solo task remains active, and directions return to it after pickup. Manual targets and dungeon trips take priority. Hold Shift to prevent a new suggestion.
 
 The estimate budgets a round trip at 7 yards per second with 50% extra distance and 10 seconds for dialogue. Only estimates up to two minutes qualify. Walls, elevation and combat can make actual travel longer. Guidance expires after two minutes. An interrupted suggestion can return after a cooldown.
 

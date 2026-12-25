@@ -1741,7 +1741,7 @@ local retryAt = {}
 function Guide:NearbyPickup() return detour and detour.pickup, detour and detour.branch end
 
 local function EndPickup(delay)
-    retryAt[QuestId(detour.pickup)] = GetTime() + delay
+    retryAt[detour.npc] = GetTime() + delay
     detour = nil
     Guide:Refresh()
 end
@@ -1920,6 +1920,7 @@ local function Nearby(branches, map, level)
         return
     end
     if active then
+        if not PendingPickup(active) then return EndPickup(0) end
         local seconds = active.m == map and PickupSeconds(active)
         if
             not seconds
@@ -1945,7 +1946,7 @@ local function Nearby(branches, map, level)
                     and s.x
                     and s.y
                     and not s.di
-                    and (retryAt[QuestId(s)] or 0) <= GetTime()
+                    and (retryAt[s.id] or 0) <= GetTime()
                 then
                     local seconds = PickupSeconds(s)
                     if

@@ -5788,9 +5788,14 @@ do
         tick = tick + 16
         assert(scan(0.55) == 123, "nearby again after leaving range")
         assert(char.guide.step == 2 and FG.Guide:Route() == hybrid)
+        table.insert(
+            b.prep,
+            { k = "accept", q = 9902, e = "npc", id = 123, n = "Auld", t = "Second offer", m = 1426, x = 55, y = 47 }
+        )
         Click("Pickup: Auld")
         Click("Solo")
         assert(scan(0.55) ~= 123, "dismissed until next zone visit")
+        table.remove(b.prep)
         assert(scan(0.55, 1453) ~= 123, "same coordinates on another map")
         assert(scan(0.55) == 123, "keep directions until accepted")
         onQuest[1102] = true
