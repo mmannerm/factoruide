@@ -330,7 +330,8 @@ local function Open()
             end
         end
     end
-    if trip then selected = trip.number end
+    local _, nearby = FG.Guide:NearbyPickup()
+    if trip or nearby then selected = nearby or trip.number end
     for i, n in ipairs(panel.order) do
         if n == selected then page = math.ceil(i / perPage) end
     end
@@ -361,8 +362,13 @@ function Picker:Draw(bar, parent, edge, y)
     end
     bar:ClearAllPoints()
     bar:SetPoint("TOP", parent, edge, 0, y)
-    bar.solo:SetText(trip and "Solo" or Skin.Hex("green") .. "Solo|r")
-    bar.open:SetText(trip and (modes[trip.mode] .. " - " .. branches[trip.number].name) or "Dungeons")
+    local pickup = FG.Guide:NearbyPickup()
+    bar.solo:SetText((trip or pickup) and "Solo" or Skin.Hex("green") .. "Solo|r")
+    bar.open:SetText(
+        pickup and ("Pickup: " .. (pickup.n or pickup.t))
+            or trip and (modes[trip.mode] .. " - " .. branches[trip.number].name)
+            or "Dungeons"
+    )
     bar:Show()
     if panel and panel:IsShown() then Update() end
     return 26
