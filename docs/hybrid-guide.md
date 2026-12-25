@@ -1,0 +1,12 @@
+# Optional dungeons in a Forever solo guide
+
+Run `python3 scripts/hybrid-guide.py SOLO_DIR DUNGEON_DIR "New name" > hybrid.lua` in a built checkout with LuaJIT, Python 3 and the unpacked Forever database. Each directory must contain the corresponding request.json and addon-guide.lua from the same saved start. Use a unique name. Add the generated route to the same Factoruide_Data installation as the source guides so shared services remain available. Keep the original exports. This addon overlay is separate from the desktop editor. Older addons follow only the solo steps.
+
+Select the hybrid in /fg. The guide points out eligible dungeon pickups and ready returns in your zone. Check free quest slots before collecting extras. Use /fgd for the numbered list and substitute a number for N.
+
+- `/fgd here N` shows currently available local pickups and active prerequisite steps. `/fgd prep N` follows the full prerequisite and pickup list in the dungeon route's order. This can involve travel and higher level quests.
+- `/fgd N` starts at the entrance. Inside, the guide uses the quests in your log when you started the branch and quests offered inside. Reopen the branch after accepting more outside.
+- `/fgd turn N` guides ready returns. `/fgd finish N` also includes remaining outdoor objectives for those dungeon quests.
+- `/fgd back` restores your solo step. Finishing a branch or reloading also resumes solo. To continue inside after reload, enter the dungeon command again.
+
+The time estimate assumes solo play. Skipping a run costs no assumed XP. Actual level can retire low-green optional pickups that have no known dependents. Existing log entries stay active. The addon does not optimize travel from a new location, infer achievement credit, guarantee quest availability, or reserve log space.

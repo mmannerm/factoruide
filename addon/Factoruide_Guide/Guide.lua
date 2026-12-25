@@ -394,6 +394,10 @@ function IsDone(step, index)
         local value = Standing(step)
         return value ~= nil and value >= step.rep
     end
+    -- Only optional leaf pickups get a cutoff. Keep active quests and their turn-ins.
+    if step.k == "accept" and step.retire and UnitLevel("player") >= step.retire and not QuestLog.IsOnQuest(q) then
+        return true, true
+    end
     -- Planned well below our level: left behind (a character resuming the route, a quest
     -- added to the game after we went through that zone), unless the quest is in the log. Not in
     -- an objective guide: its levels are only the character's when it was made.
@@ -1401,6 +1405,7 @@ local function SkipDone()
         state.step = state.step + 1
     end
     arrivedDone = false
+    if state.excursion and not route.steps[state.step] then Guide:ReturnToSolo() end
 end
 
 --- Move on once every step of the current group is done (not when we navigated to a group done
@@ -1654,11 +1659,8 @@ local function SwitchProgress(name)
     state.handedIn = state.handedIn or {}
 end
 
-local function UseRoute(name)
-    route = FG.Routes and FG.Routes[name]
-    name = route and name or nil
-    SwitchProgress(name)
-    state.route = name
+local function IndexRoute()
+    waypointStep, pointed, detour, lastMark = nil, nil, nil, nil
     -- A group guide: as this player follows it.
     route = FG.Group:Use(route, state)
     wipe(acceptIndex)
@@ -1684,6 +1686,153 @@ local function UseRoute(name)
         end
     end
     BuildGroups()
+end
+
+-- A side trip temporarily borrows the card, pins and arrow. Never apply its
+-- step numbers to solo progress, including when logging in or changing guides.
+local function RestoreSolo()
+    local saved = state.excursion
+    if not saved then return end
+    for _, key in ipairs(PROGRESS) do
+        state[key] = saved[key]
+    end
+    state.farm, state.excursion = saved.farm, nil
+end
+
+local function UseRoute(name)
+    RestoreSolo()
+    route = FG.Routes and FG.Routes[name]
+    name = route and name or nil
+    SwitchProgress(name)
+    state.route = name
+    IndexRoute()
+end
+
+function Guide:ReturnToSolo()
+    if not state or not state.excursion then return end
+    UseRoute(state.route)
+    FG:Print("Resuming solo at step %d.", state.step)
+    self:Resync(true)
+end
+
+local function PendingPickup(step)
+    local q = QuestId(step)
+    return step.k == "accept" and not QuestLog.IsOnQuest(q) and not QuestLog.IsQuestFlaggedCompleted(q)
+end
+
+local function ReadyReturn(step)
+    local q = QuestId(step)
+    return step.k == "turnin" and QuestLog.IsOnQuest(q) and QuestLog.IsComplete(q)
+end
+
+local function LocalPrep(step)
+    if step.k == "accept" then return PendingPickup(step) and CanTake(step) end
+    if step.k == "objective" then
+        local q = QuestId(step)
+        return QuestLog.IsOnQuest(q) and not QuestLog.IsComplete(q)
+    end
+    return ReadyReturn(step)
+end
+
+local function SideTrip(branch, mode, number)
+    if mode == "run" then
+        local missing = 0
+        for _, step in ipairs(branch.prep) do
+            if PendingPickup(step) then missing = missing + 1 end
+        end
+        if missing > 0 then
+            FG:Print("%d optional pickups outstanding. Use /fgd prep %d to check before entering.", missing, number)
+        end
+    end
+    local steps = {}
+    local map = C_Map.GetBestMapForUnit("player")
+    local source = mode == "here" and branch.prep or mode == "turn" and branch.finish or branch[mode]
+    for _, step in ipairs(source) do
+        -- Joining without every pickup is fine. Keep quests started inside.
+        if
+            mode == "prep"
+            or (mode == "turn" and ReadyReturn(step))
+            or (mode == "here" and map and step.m == map and LocalPrep(step))
+            or (mode == "finish" and QuestLog.IsOnQuest(QuestId(step)))
+            or (mode == "run" and (not step.external or QuestLog.IsOnQuest(QuestId(step))))
+        then
+            steps[#steps + 1] = step
+        end
+    end
+    if #steps == 0 then return FG:Print("No matching steps right now.") end
+    RestoreSolo()
+    state.excursion = { farm = state.farm }
+    for _, key in ipairs(PROGRESS) do
+        state.excursion[key] = state[key]
+    end
+    state.step, state.marks, state.skippedQuests, state.handedIn, state.farm = 1, {}, {}, {}, nil
+    route = { steps = steps, levelsIgnored = true, fromLevel = branch.level, toLevel = branch.level }
+    IndexRoute()
+    if mode == "run" and IsInInstance() and steps[2] then state.marks[1] = "inside" end
+    FG:Print("%s (%s). /fgd back resumes solo.", branch.name, mode)
+    Guide:Resync(true)
+end
+
+local function Branches()
+    local main = state and FG.Routes and FG.Routes[state.route]
+    return main and main.branches
+end
+
+SLASH_FACTORUIDEDUNGEON1 = "/fgd"
+SlashCmdList.FACTORUIDEDUNGEON = function(msg)
+    local branches = Branches()
+    if not branches then return FG:Print("Select a hybrid guide in /fg first.") end
+    if msg == "back" then return Guide:ReturnToSolo() end
+    local mode, number = msg:match("^(%a*)%s*(%d+)%s*$")
+    local branch = branches[tonumber(number)]
+    if branch and (mode == "prep" or mode == "here" or mode == "turn" or mode == "finish" or mode == "") then
+        return SideTrip(branch, mode == "" and "run" or mode, tonumber(number))
+    end
+    FG:Print(
+        "/fgd here N = local pickups, prep N = full prep, N = dungeon, turn N = ready returns, finish N = follow-ups, back = solo"
+    )
+    for i, b in ipairs(branches) do
+        local pickups, returns = 0, 0
+        for _, step in ipairs(b.prep) do
+            if PendingPickup(step) then pickups = pickups + 1 end
+        end
+        for _, step in ipairs(b.finish) do
+            if ReadyReturn(step) then returns = returns + 1 end
+        end
+        FG:Print("%d. %s (level %d) - %d pickups left, %d ready returns", i, b.name, b.level, pickups, returns)
+    end
+end
+
+-- Surface local opportunities without moving the solo cursor or auto-accepting.
+local notices, lastMap, lastGuide = {}
+function Guide:DungeonHints()
+    local branches = Branches()
+    if not branches or state.excursion then return end
+    local map, level = C_Map.GetBestMapForUnit("player"), UnitLevel("player")
+    if not map then return end
+    if lastMap ~= map or lastGuide ~= branches then
+        notices, lastMap, lastGuide = {}, map, branches
+    end
+    for i, b in ipairs(branches) do
+        local function Hint(step, mode)
+            if step.m ~= map or notices[step] then return end
+            if mode == "prep" then
+                if (step.k == "accept" and level > b.level + 2) or not LocalPrep(step) then return end
+                mode = "here"
+            elseif not ReadyReturn(step) then
+                return
+            end
+            notices[step] = true
+            local pos = step.x and step.y and string.format(" (%.1f, %.1f)", step.x, step.y) or ""
+            FG:Print("Optional %s: %s%s - /fgd %s %d", b.name, step.t, pos, mode, i)
+        end
+        for _, step in ipairs(b.prep) do
+            Hint(step, "prep")
+        end
+        for _, step in ipairs(b.finish) do
+            Hint(step, "turn")
+        end
+    end
 end
 
 --- The guide a character follows without having chosen one: the only guide made for its race
@@ -1779,6 +1928,7 @@ FG:On("PLAYER_LOGIN", function()
     Guide:Resync(true)
     C_Timer.NewTicker(1, function()
         FG:Try("guide tick", Guide.Advance, Guide)
+        FG:Try("dungeon hints", Guide.DungeonHints, Guide)
         FG:Try("group tick", FG.Group.Tick, FG.Group, Guide:OwnStep())
     end)
 end)
@@ -1796,6 +1946,7 @@ FG:On("HEARTHSTONE_BOUND", function() Mark("bind") end)
 FG:On("MERCHANT_SHOW", function() Mark("sell") end)
 FG:On("QUEST_TURNED_IN", function(questID)
     if state and childQuests[questID] then state.handedIn[questID] = true end
+    if state and state.excursion then state.excursion.handedIn[questID] = true end
 end)
 FG:On("QUEST_REMOVED", function(questID)
     if not state then return end
@@ -1807,6 +1958,7 @@ FG:On("QUEST_REMOVED", function(questID)
         end
     end
     clear(state, route)
+    if state.excursion then clear(state.excursion, FG.Routes[state.route]) end
     for name, progress in pairs(state.saved or {}) do
         clear(progress, FG.Routes and FG.Routes[name])
     end
