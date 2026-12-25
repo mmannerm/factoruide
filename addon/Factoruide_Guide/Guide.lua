@@ -1713,6 +1713,7 @@ local function UseRoute(name)
     name = route and name or nil
     SwitchProgress(name)
     state.route = name
+    IndexRoute()
     -- Keep solo protections while the active indexes describe a temporary trip.
     wipe(keep)
     wipe(blocked)
@@ -1721,7 +1722,7 @@ local function UseRoute(name)
             if s.q and (s.kp or s.rw) then keep[s.q] = true end
             if s.q and s.es then blocked[s.q] = true end
             for _, id in ipairs(s.alt or {}) do
-                blocked[id] = true
+                if not QuestIndex(acceptIndex, id) then blocked[id] = true end
             end
         end
         for _, b in ipairs(route.branches) do
@@ -1732,7 +1733,6 @@ local function UseRoute(name)
             end
         end
     end
-    IndexRoute()
 end
 
 function Guide:ReturnToSolo()

@@ -5723,7 +5723,8 @@ do
         spells = { 567 },
         steps = {
             { k = "accept", q = 9191, t = "Low green", lvl = 28, retire = 30 },
-            { k = "accept", q = 9192, t = "Solo", lvl = 30, alt = { 9993 }, es = true, kp = true, retire = 30 },
+            { k = "accept", q = 9192, t = "Solo", lvl = 30, alt = { 9993, 9193 }, es = true, kp = true, retire = 30 },
+            { k = "accept", q = 9193, t = "Planned alternative", lvl = 30 },
         },
     }
     FG.Routes.hybrid = hybrid
@@ -5764,6 +5765,7 @@ do
         GetQuestID, AcceptQuest = oldID, oldAccept
         Click("Dungeons")
         assert(FG.Guide:OptionalPickup(9993) == false and FG.Guide:WantsQuest(9192))
+        assert(FG.Guide:OptionalPickup(9193) == nil and FG.Guide:WantsQuest(9193))
         Click("Local prep")
         assert(FG.Guide:Route().spells == hybrid.spells and FG.Guide:OptionalPickup(9192) == false)
         assert(FG.Guide:WantsQuest(1102))
