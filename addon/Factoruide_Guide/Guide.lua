@@ -863,7 +863,7 @@ local function SetWaypoint(step)
         waypointStep = nil
         return
     end
-    if step and step.di then
+    if step and (step.di or (not step.m and waypointStep and waypointStep.pickup)) then
         -- The native waypoint can keep pointing outside. Remove only our own pin.
         local pin = waypointStep and C_Map.GetUserWaypoint and C_Map.GetUserWaypoint()
         if pin and pin.uiMapID == waypointStep.m and pin.position and C_Map.ClearUserWaypoint then
@@ -1230,7 +1230,7 @@ function Guide:Refresh()
     end
     local hasSpots = not target.di and target.spots ~= nil
     local place = target.di and target or SpotTarget(target, targetIndex)
-    if detour and (Distance(detour) or math.huge) < DETOUR_ARRIVED then detour = nil end
+    if detour and not detour.pickup and (Distance(detour) or math.huge) < DETOUR_ARRIVED then detour = nil end
     if detour then place = detour end
     for _, v in ipairs(view.tasks) do
         v.target = not detour and v.kind ~= "farm" and v.index == targetIndex and not v.done
@@ -1323,6 +1323,8 @@ function Guide:Refresh()
                 main = true,
                 place = true,
                 icon = detour.icon,
+                npc = detour.npc,
+                service = detour.service,
                 name = detour.name,
                 sub = detour.sub,
             })
@@ -1735,7 +1737,17 @@ local function UseRoute(name)
     end
 end
 
+local retryAt = {}
+function Guide:NearbyPickup() return detour and detour.pickup, detour and detour.branch end
+
+local function EndPickup(delay)
+    retryAt[QuestId(detour.pickup)] = GetTime() + delay
+    detour = nil
+    Guide:Refresh()
+end
+
 function Guide:ReturnToSolo()
+    if self:NearbyPickup() then return EndPickup(math.huge) end
     if not state or not state.excursion then return end
     UseRoute(state.route)
     FG:Print("Resuming solo at step %d.", state.step)
@@ -1779,7 +1791,7 @@ end
 
 local function InWindow(branch, level) return level >= branch.level - 5 and level <= branch.level + 2 end
 
--- The NPC has to offer this quest. Do not route the player away from solo steps.
+-- Shared by NPC automation and nearby pickup directions.
 -- Cap extra prep quests at four and leave four slots immediately free.
 -- Future solo pickups can still use those slots.
 function Guide:OptionalPickup(id)
@@ -1881,14 +1893,99 @@ end
 
 -- Surface local opportunities without moving the solo cursor or auto-accepting.
 local notices, lastMap, lastGuide = {}
+
+-- Budget a return to the point where we left the solo path, even when the next
+-- stop is across a zone boundary. Allow 50% extra walking and 10s for dialogue.
+local function PickupSeconds(step)
+    local yards = Distance(step)
+    return yards and math.ceil(10 + 2 * 1.5 * yards / 7)
+end
+
+local function Nearby(branches, map, level)
+    local active = Guide:NearbyPickup()
+    if not active and (detour or pointed or browsing or InCombatLockdown() or IsShiftKeyDown()) then return end
+    local solo = route and route.steps[state.step]
+    if
+        not solo
+        or not FG:Get("autoAccept")
+        or solo.di
+        or not FG:Get("guideShown")
+        or not FG:Get("uiShown")
+        or not map
+        or IsInInstance()
+        or UnitOnTaxi("player")
+        or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player"))
+    then
+        if active then EndPickup(0) end
+        return
+    end
+    if active then
+        local seconds = active.m == map and PickupSeconds(active)
+        if
+            not seconds
+            or seconds > 120
+            or GetTime() >= detour.untilTime
+            or not Guide:OptionalPickup(QuestId(active))
+        then
+            -- Leaving range briefly should not suppress a later visit. Give a
+            -- timed-out pickup longer before suggesting the same stop again.
+            EndPickup(GetTime() >= detour.untilTime and 120 or 15)
+        end
+        return
+    end
+    local best, number, cost
+    for i, b in ipairs(branches) do
+        if InWindow(b, level) then
+            for _, s in ipairs(b.prep) do
+                if
+                    s.k == "accept"
+                    and s.e == "npc"
+                    and s.id
+                    and s.m == map
+                    and s.x
+                    and s.y
+                    and not s.di
+                    and (retryAt[QuestId(s)] or 0) <= GetTime()
+                then
+                    local seconds = PickupSeconds(s)
+                    if
+                        seconds
+                        and seconds <= 120
+                        and (not cost or seconds < cost)
+                        and Guide:OptionalPickup(QuestId(s))
+                    then
+                        best, number, cost = s, i, seconds
+                    end
+                end
+            end
+        end
+    end
+    if not best then return end
+    FG:Print("%s: %s (~%ds round trip). Solo dismisses this stop.", branches[number].name, best.t, cost)
+    Guide:PointToPlace({
+        pickup = best,
+        branch = number,
+        untilTime = GetTime() + 120,
+        m = best.m,
+        x = best.x,
+        y = best.y,
+        npc = best.id,
+        service = "accept",
+        name = best.t,
+        sub = branches[number].name,
+        icon = KINDS.accept.icon,
+    })
+end
+
 function Guide:DungeonHints()
     local branches = Guide:Branches()
     if not branches or state.excursion then return end
     local map, level = C_Map.GetBestMapForUnit("player"), UnitLevel("player")
-    if not map then return end
-    if lastMap ~= map or lastGuide ~= branches then
-        notices, lastMap, lastGuide = {}, map, branches
+    if map and (lastMap ~= map or lastGuide ~= branches) then
+        notices, retryAt, lastMap, lastGuide = {}, {}, map, branches
     end
+    Nearby(branches, map, level)
+    if not map then return end
     for i, b in ipairs(branches) do
         local function Hint(step, mode)
             if step.m ~= map or notices[step] then return end
@@ -2292,6 +2389,7 @@ end
 --- compass (`Nearby:Around`) until the character is there, or a step is picked.
 function Guide:PointToPlace(place)
     if not place or not place.m then return end
+    if detour and detour.pickup and place.npc == detour.npc then return end
     detour = place
     self:Refresh()
 end

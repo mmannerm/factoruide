@@ -5763,6 +5763,50 @@ do
             onQuest[9900 + i] = nil
         end
         GetQuestID, AcceptQuest = oldID, oldAccept
+        local pos, clock, combat = here, GetTime, InCombatLockdown
+        local function scan(x, map)
+            here = { map or 1426, x, 0.47 }
+            FG.Guide:DungeonHints()
+            return FG.Pathing:TargetNpc()
+        end
+        pickup.e, pickup.id, pickup.n = "npc", 123, "Auld"
+        assert(scan(0.293) ~= 123, "257 yards is over two minutes")
+        InCombatLockdown = function() return true end
+        assert(scan(0.294) ~= 123, "no interruption during combat")
+        InCombatLockdown = combat
+        C_QuestLog.GetNumQuestLogEntries = function() return 36 end
+        assert(scan(0.294) ~= 123, "keep four quest slots")
+        C_QuestLog.GetNumQuestLogEntries = oldCount
+        assert(scan(0.294) == 123, "256 yards fits the two-minute estimate")
+        local tick = clock()
+        GetTime = function() return tick end
+        FG:Save("autoAccept", false)
+        assert(scan(0.294) ~= 123 and scan(0.294) ~= 123, "auto-accept off cancels and prevents redirection")
+        FG:Save("autoAccept", nil)
+        assert(scan(0.294) == 123)
+        assert(scan(0.293) ~= 123 and scan(0.294) ~= 123, "cooldown at the distance boundary")
+        tick = tick + 16
+        assert(scan(0.55) == 123, "nearby again after leaving range")
+        assert(char.guide.step == 2 and FG.Guide:Route() == hybrid)
+        Click("Pickup: Auld")
+        Click("Solo")
+        assert(scan(0.55) ~= 123, "dismissed until next zone visit")
+        assert(scan(0.55, 1453) ~= 123, "same coordinates on another map")
+        assert(scan(0.55) == 123, "keep directions until accepted")
+        onQuest[1102] = true
+        assert(scan(0.55) ~= 123 and char.guide.step == 2, "restore solo target on pickup")
+        onQuest[1102] = nil
+        scan(0.55, 1453)
+        local closer =
+            { k = "accept", q = 9901, e = "npc", id = 124, n = "Closer", t = "Closer", m = 1426, x = 45, y = 47 }
+        table.insert(b.prep, closer)
+        assert(scan(0.4) == 124, "closest eligible giver first")
+        tick = tick + 121
+        assert(scan(0.4) ~= 124, "expire an unavailable pickup")
+        GetTime = clock
+        table.remove(b.prep)
+        pickup.e, pickup.id, pickup.n = nil, nil, nil
+        here = pos
         Click("Dungeons")
         assert(FG.Guide:OptionalPickup(9993) == false and FG.Guide:WantsQuest(9192))
         assert(FG.Guide:OptionalPickup(9193) == nil and FG.Guide:WantsQuest(9193))
