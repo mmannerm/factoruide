@@ -1616,6 +1616,11 @@ end
 --- and the others, are not.
 function Guide:WantsQuest(questID)
     local at = route and questID and QuestIndex(acceptIndex, questID)
+    if not at and route and route.soloAccepts and questID then
+        return QuestIndex(route.soloAccepts, questID) == true
+            and not QuestLog.IsOnQuest(questID)
+            and not QuestLog.IsQuestFlaggedCompleted(questID)
+    end
     if not at then return false end
     -- Offered for a book in the bags: taken at its turn-in.
     local step = route.steps[at]
@@ -1737,7 +1742,7 @@ local function UseRoute(name)
     end
 end
 
-local retryAt = {}
+local retryAt, deferred = {}, {}
 function Guide:NearbyPickup() return detour and detour.pickup, detour and detour.branch end
 
 local function EndPickup(delay)
@@ -1749,6 +1754,7 @@ end
 function Guide:ReturnToSolo()
     if self:NearbyPickup() then return EndPickup(math.huge) end
     if not state or not state.excursion then return end
+    if state.excursion.prepKey then deferred[state.excursion.prepKey] = C_Map.GetBestMapForUnit("player") end
     UseRoute(state.route)
     FG:Print("Resuming solo at step %d.", state.step)
     self:Resync(true)
@@ -1789,7 +1795,11 @@ function Guide:DungeonCounts(branch)
     return pickups, returns
 end
 
-local function InWindow(branch, level) return level >= branch.level - 5 and level <= branch.level + 2 end
+local function InWindow(branch, level, step)
+    -- The Horde key chain opens at 30 even on earlier planned runs.
+    if step.batch == 96984 then return level >= 30 and (level <= 35 or route.soloAccepts ~= nil) end
+    return level >= branch.level - 5 and level <= branch.level + 2
+end
 
 -- Shared by NPC automation and nearby pickup directions.
 -- Cap extra prep quests at four and leave four slots immediately free.
@@ -1798,16 +1808,26 @@ function Guide:OptionalPickup(id)
     if not id or not route then return nil end
     if QuestIndex(blocked, id) then return false end
     local branches = self:Branches()
-    if not branches or QuestIndex(acceptIndex, id) then return nil end
+    if not branches then return nil end
+    -- Automatic prep keeps the same four-extra limit and solo exemptions.
+    local planned = route.soloAccepts or acceptIndex
+    if QuestIndex(planned, id) then return nil end
+
     local eligible, extras = nil, {}
     for _, branch in ipairs(branches) do
         for _, step in ipairs(branch.prep) do
             if step.k == "accept" then
                 local q = QuestId(step)
                 if q == id then
-                    if state.excursion or step.es or state.skippedQuests[q] then return false end
-                    eligible = eligible or (InWindow(branch, UnitLevel("player")) and LocalPrep(step))
-                elseif not QuestIndex(acceptIndex, q) and QuestLog.IsOnQuest(q) then
+                    if
+                        (state.excursion and (not route.soloAccepts or not QuestIndex(acceptIndex, id)))
+                        or step.es
+                        or state.skippedQuests[q]
+                    then
+                        return false
+                    end
+                    eligible = eligible or (InWindow(branch, UnitLevel("player"), step) and LocalPrep(step))
+                elseif not QuestIndex(planned, q) and QuestLog.IsOnQuest(q) then
                     extras[q] = true
                 end
             end
@@ -1823,7 +1843,7 @@ function Guide:OptionalPickup(id)
     return count < 4 and (quests or entries) < 36
 end
 
-function Guide:StartDungeonTrip(number, mode)
+function Guide:StartDungeonTrip(number, mode, batch)
     local branches = self:Branches()
     local branch = branches and branches[number]
     if not branch then return end
@@ -1839,7 +1859,7 @@ function Guide:StartDungeonTrip(number, mode)
     for _, step in ipairs(source) do
         -- Joining without every pickup is fine. Keep quests started inside.
         if
-            mode == "prep"
+            (mode == "prep" and (not batch or step.batch == batch or step == batch))
             or (mode == "turn" and ReadyReturn(step))
             or (mode == "here" and map and step.m == map and LocalPrep(step))
             or (mode == "finish" and QuestLog.IsOnQuest(QuestId(step)))
@@ -1849,6 +1869,14 @@ function Guide:StartDungeonTrip(number, mode)
         end
     end
     if #steps == 0 then return FG:Print("No matching steps right now.") end
+    local soloAccepts
+    if batch then
+        -- Keep normal solo offers available at shared hubs during automatic prep.
+        soloAccepts = {}
+        for q in pairs(acceptIndex) do
+            soloAccepts[q] = self:WantsQuest(q) or "skipped"
+        end
+    end
     if mode == "run" and IsInInstance() and steps[2] then SetWaypoint(steps[2]) end
     RestoreSolo()
     state.excursion = { farm = state.farm, number = number, mode = mode }
@@ -1857,12 +1885,14 @@ function Guide:StartDungeonTrip(number, mode)
     end
     state.step, state.marks, state.skippedQuests, state.handedIn, state.farm = 1, {}, {}, {}, nil
     route = {
+        soloAccepts = soloAccepts,
         spells = FG.Routes[state.route].spells,
         steps = steps,
         levelsIgnored = true,
         fromLevel = branch.level,
         toLevel = branch.level,
     }
+    if batch then state.excursion.prepKey = type(batch) == "table" and batch.q or batch end
     IndexRoute()
     if mode == "run" and IsInInstance() then state.marks[1] = "inside" end
     FG:Print("%s (%s). /fgd back resumes solo.", branch.name, mode)
@@ -1901,6 +1931,53 @@ local function PickupSeconds(step)
     return yards and math.ceil(10 + 2 * 1.5 * yards / 7)
 end
 
+-- Keep a whole outdoor sequence together once its starter is in the log.
+-- It uses the ordinary trip cursor so finishing or pressing Solo resumes the same step.
+local function OutdoorPrep(branches, map, level)
+    for i, b in ipairs(branches) do
+        for _, s in ipairs(b.prep) do
+            local batch = s.batch
+            -- A nearby completed prerequisite can be handed in without starting
+            -- the rest of its branch. Keep scheduled solo hand-ins in their order.
+            if
+                not batch
+                and s.k == "turnin"
+                and not turninIndex[s.q]
+                and ReadyReturn(s)
+                and not deferred[s.q]
+                and s.m == map
+                and not state.skippedQuests[s.q]
+                and (PickupSeconds(s) or math.huge) <= 120
+            then
+                deferred[s.q] = map
+                Guide:StartDungeonTrip(i, "prep", s)
+                return true
+            end
+            if
+                batch
+                and not deferred[batch]
+                and s.m == map
+                and QuestLog.IsOnQuest(s.q)
+                and (s.q == batch and s.k == "objective" or s.q ~= batch and not QuestLog.IsOnQuest(batch))
+                and not state.skippedQuests[s.q]
+                and not QuestLog.IsQuestFlaggedCompleted(batch)
+                and (not s.min or level >= s.min)
+                and (PickupSeconds(s) or math.huge) <= 120
+            then
+                local skip = false
+                for _, other in ipairs(b.prep) do
+                    if other.batch == batch and state.skippedQuests[other.q] then skip = true end
+                end
+                if not skip then
+                    deferred[batch] = map
+                    Guide:StartDungeonTrip(i, "prep", batch)
+                    return true
+                end
+            end
+        end
+    end
+end
+
 local function Nearby(branches, map, level)
     local active = Guide:NearbyPickup()
     if not active and (detour or pointed or browsing or InCombatLockdown() or IsShiftKeyDown()) then return end
@@ -1934,10 +2011,11 @@ local function Nearby(branches, map, level)
         end
         return
     end
+    if OutdoorPrep(branches, map, level) then return end
     local best, number, cost
     for i, b in ipairs(branches) do
-        if InWindow(b, level) then
-            for _, s in ipairs(b.prep) do
+        for _, s in ipairs(b.prep) do
+            if InWindow(b, level, s) then
                 if
                     s.k == "accept"
                     and s.e == "npc"
@@ -1983,15 +2061,18 @@ function Guide:DungeonHints()
     if not branches or state.excursion then return end
     local map, level = C_Map.GetBestMapForUnit("player"), UnitLevel("player")
     if map and (lastMap ~= map or lastGuide ~= branches) then
+        for key, zone in pairs(deferred) do
+            if zone ~= map or lastGuide ~= branches then deferred[key] = nil end
+        end
         notices, retryAt, lastMap, lastGuide = {}, {}, map, branches
     end
     Nearby(branches, map, level)
-    if not map then return end
+    if not map or state.excursion then return end
     for i, b in ipairs(branches) do
         local function Hint(step, mode)
             if step.m ~= map or notices[step] then return end
             if mode == "prep" then
-                if (step.k == "accept" and not InWindow(b, level)) or not LocalPrep(step) then return end
+                if (step.k == "accept" and not InWindow(b, level, step)) or not LocalPrep(step) then return end
                 mode = "here"
             elseif not ReadyReturn(step) then
                 return

@@ -93,6 +93,7 @@ for i, entrance in ipairs(steps) do
     end
 end
 assert(#solo.branches > 0, "no dungeons")
+dofile("addon/tools/hybrid-prep.lua")(solo)
 solo.created = os.time()
 local text = "local FG=Factoruide\nFG.Routes=FG.Routes or {}\nFG.Routes["
     .. string.format("%q", arg[5])
