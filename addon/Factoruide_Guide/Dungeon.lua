@@ -288,7 +288,8 @@ local function CreatePanel()
     panel.title:SetWidth(260)
     Button(panel, "Solo", 90, Resume):SetPoint("TOPLEFT", 12, -287)
     for _, action in ipairs({
-        { "here", "Local prep", 106, 287 },
+        { "all", "Local prep", 106, 287 },
+        { "here", "Local (one)", 106, 315 },
         { "prep", "Full prep", 204, 287 },
         { "run", "Run dungeon", 302, 287 },
         { "turn", "Turn in", 204, 315 },
@@ -301,7 +302,7 @@ local function CreatePanel()
         end)
         b:SetPoint("TOPLEFT", x, -y)
     end
-    Text(panel, "Local prep stays in this zone. Full prep may require travel.", "text2"):SetPoint("BOTTOMLEFT", 14, 12)
+    Text(panel, "Local prep covers all eligible dungeons in this zone.", "text2"):SetPoint("BOTTOMLEFT", 14, 12)
 end
 
 local function Open()
@@ -331,7 +332,7 @@ local function Open()
         end
     end
     local _, nearby = FG.Guide:NearbyPickup()
-    if trip or nearby then selected = nearby or trip.number end
+    if (trip and trip.number) or nearby then selected = nearby or trip.number end
     for i, n in ipairs(panel.order) do
         if n == selected then page = math.ceil(i / perPage) end
     end
@@ -366,6 +367,7 @@ function Picker:Draw(bar, parent, edge, y)
     bar.solo:SetText((trip or pickup) and "Solo" or Skin.Hex("green") .. "Solo|r")
     bar.open:SetText(
         pickup and ("Pickup: " .. (pickup.n or pickup.t))
+            or trip and trip.mode == "all" and "Local prep - All dungeons"
             or trip and (modes[trip.mode] .. " - " .. branches[trip.number].name)
             or "Dungeons"
     )

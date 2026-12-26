@@ -175,7 +175,7 @@ local OUTDATED_LEVELS = 4
 
 local state -- per character: { route = name, step = n, point = {...}, flightLearned = id }
 local route
-local keep, blocked = {}, {}
+local keep, escorts, excluded = {}, {}, {}
 local acceptIndex = {} -- quest -> index of its accept step
 local turninIndex = {} -- quest -> index of its turn-in step
 
@@ -410,6 +410,7 @@ function IsDone(step, index)
     -- an objective guide: its levels are only the character's when it was made.
     if
         step.lvl
+        and index ~= 0 -- an unindexed dungeon candidate has its own level window
         and not ObjectiveGuide()
         and not ProfessionRank(step)
         and UnitLevel("player") - step.lvl >= OUTDATED_LEVELS
@@ -1723,19 +1724,20 @@ local function UseRoute(name)
     IndexRoute()
     -- Keep solo protections while the active indexes describe a temporary trip.
     wipe(keep)
-    wipe(blocked)
+    wipe(escorts)
+    wipe(excluded)
     if route and route.branches then
         for _, s in ipairs(route.steps) do
             if s.q and (s.kp or s.rw) then keep[s.q] = true end
-            if s.q and s.es then blocked[s.q] = true end
+            if s.q and s.es then escorts[s.q] = true end
             for _, id in ipairs(s.alt or {}) do
-                if not QuestIndex(acceptIndex, id) then blocked[id] = true end
+                if not QuestIndex(acceptIndex, id) then excluded[id] = true end
             end
         end
         for _, b in ipairs(route.branches) do
             for _, steps in ipairs({ b.prep, b.run }) do
                 for _, s in ipairs(steps) do
-                    if s.q and s.es then blocked[s.q] = true end
+                    if s.q and s.es then escorts[s.q] = true end
                 end
             end
         end
@@ -1751,6 +1753,11 @@ local function EndPickup(delay)
     Guide:Refresh()
 end
 
+local function ReadyReturn(step)
+    local q = QuestId(step)
+    return step.k == "turnin" and QuestLog.IsOnQuest(q) and QuestLog.IsComplete(q)
+end
+
 function Guide:ReturnToSolo()
     if self:NearbyPickup() then return EndPickup(math.huge) end
     if not state or not state.excursion then return end
@@ -1758,9 +1765,16 @@ function Guide:ReturnToSolo()
     local map = C_Map.GetBestMapForUnit("player")
     if trip.prepKey then
         deferred[trip.prepKey] = map
-    elseif trip.mode == "prep" or trip.mode == "here" then
-        for _, s in ipairs(FG.Routes[state.route].branches[trip.number].prep) do
-            if s.batch or s.k == "turnin" then deferred[s.batch or s.q] = map end
+    elseif trip.mode == "prep" or trip.mode == "here" or trip.mode == "all" then
+        -- Dismissing combined prep defers only the work listed. Let naturally
+        -- completed pickups still trigger newly unlocked outdoor sequences.
+        local prep = trip.mode == "all" and route.steps or FG.Routes[state.route].branches[trip.number].prep
+        for _, s in ipairs(prep) do
+            if trip.mode == "all" and not route.steps[state.step] then
+                if ReadyReturn(s) then deferred[s.batch or s.q] = map end
+            elseif s.batch or s.k == "turnin" then
+                deferred[s.batch or s.q] = map
+            end
         end
     end
     UseRoute(state.route)
@@ -1771,11 +1785,6 @@ end
 local function PendingPickup(step)
     local q = QuestId(step)
     return step.k == "accept" and not QuestLog.IsOnQuest(q) and not QuestLog.IsQuestFlaggedCompleted(q)
-end
-
-local function ReadyReturn(step)
-    local q = QuestId(step)
-    return step.k == "turnin" and QuestLog.IsOnQuest(q) and QuestLog.IsComplete(q)
 end
 
 local function LocalPrep(step)
@@ -1812,7 +1821,7 @@ end
 -- Hybrid auto-accept and nearby directions share one reserve in all modes.
 function Guide:OptionalPickup(id)
     if not id or not route then return nil end
-    if QuestIndex(blocked, id) then return false end
+    if QuestIndex(excluded, id) or QuestIndex(escorts, id) then return false end
     local branches = self:Branches()
     if not branches then return nil end
 
@@ -1840,18 +1849,68 @@ function Guide:OptionalPickup(id)
     return eligible
 end
 
-function Guide:StartDungeonTrip(number, mode, batch)
-    local branches = self:Branches()
-    local branch = branches and branches[number]
-    if not branch then return end
+-- Budget a return to the point where we left the solo path, even when the next
+-- stop is across a zone boundary. Allow 50% extra walking and 10s for dialogue.
+local function PickupSeconds(step)
+    local yards = Distance(step)
+    return yards and math.ceil(10 + 2 * 1.5 * yards / 7)
+end
+
+-- A shared prerequisite can occur in more than one branch. Keep separate
+-- objectives (including multiple tools for the same quest) distinct.
+local function TaskKey(s)
+    local target = s.k == "objective" and (s.id or s.slot or s.o or s.t) or ""
+    return s.k .. ":" .. QuestId(s) .. ":" .. target
+end
+
+local function LocalTasks(branches, map, level, visit)
+    if not map then return end
+    local skipped = (state.excursion or state).skippedQuests
+    local function consider(b, s)
+        if s.m ~= map or s.di or not s.x or not s.y or not s.q then return end
+        local q = QuestId(s)
+        if skipped[q] or not InWindow(b, level, s) or not LocalPrep(s) then return end
+        if s.k == "accept" and (QuestIndex(excluded, q) or IsDone(s, 0)) then return end
+        if s.k == "objective" then
+            local o = FindObjective(s)
+            if o and o.finished then return end
+            if PreparationItem(s) and (FG.ItemCount(s.id) or 0) >= (s.c or 1) then return end
+        end
+        visit(b, s, TaskKey(s))
+    end
+    for _, b in ipairs(branches) do
+        for _, s in ipairs(b.prep) do
+            consider(b, s)
+        end
+        for _, s in ipairs(b.finish) do
+            if s.k == "turnin" then consider(b, s) end
+        end
+    end
+end
+
+local function CombinedPrep(branches, map, level)
+    local seen, returns, other = {}, {}, {}
+    LocalTasks(branches, map, level, function(_, s, key)
+        if seen[key] then return end
+        seen[key] = true
+        local list = s.k == "turnin" and returns or other
+        list[#list + 1] = s
+    end)
+    -- Free log space first, retaining the exported order of prerequisite objectives.
+    for _, s in ipairs(other) do
+        returns[#returns + 1] = s
+    end
+    return returns
+end
+
+local function BranchSteps(branch, number, mode, batch, map)
     if mode == "run" then
-        local missing = self:DungeonCounts(branch)
+        local missing = Guide:DungeonCounts(branch)
         if missing > 0 then
             FG:Print("%d optional pickups outstanding. Use /fgd prep %d to check before entering.", missing, number)
         end
     end
     local steps = {}
-    local map = C_Map.GetBestMapForUnit("player")
     local source = mode == "here" and branch.prep or mode == "turn" and branch.finish or branch[mode]
     for _, step in ipairs(source) do
         -- Joining without every pickup is fine. Keep quests started inside.
@@ -1864,6 +1923,23 @@ function Guide:StartDungeonTrip(number, mode, batch)
         then
             steps[#steps + 1] = step
         end
+    end
+    return steps
+end
+
+function Guide:StartDungeonTrip(number, mode, batch)
+    local branches = self:Branches()
+    if not branches then return end
+    local map = C_Map.GetBestMapForUnit("player")
+    local name, level, steps
+    if mode == "all" then
+        number, name, level = nil, "All local dungeons", UnitLevel("player")
+        steps = CombinedPrep(branches, map, level)
+    else
+        local branch = branches[number]
+        if not branch then return end
+        name, level = branch.name, branch.level
+        steps = BranchSteps(branch, number, mode, batch, map)
     end
     if #steps == 0 then return FG:Print("No matching steps right now.") end
     local soloAccepts
@@ -1886,13 +1962,13 @@ function Guide:StartDungeonTrip(number, mode, batch)
         spells = FG.Routes[state.route].spells,
         steps = steps,
         levelsIgnored = true,
-        fromLevel = branch.level,
-        toLevel = branch.level,
+        fromLevel = level,
+        toLevel = level,
     }
     if batch then state.excursion.prepKey = type(batch) == "table" and batch.q or batch end
     IndexRoute()
     if mode == "run" and IsInInstance() then state.marks[1] = "inside" end
-    FG:Print("%s (%s). /fgd back resumes solo.", branch.name, mode)
+    FG:Print("%s (%s). /fgd back resumes solo.", name, mode)
     Guide:Resync(true)
 end
 
@@ -1900,6 +1976,7 @@ SLASH_FACTORUIDEDUNGEON1 = "/fgd"
 SlashCmdList.FACTORUIDEDUNGEON = function(msg)
     local branches = Guide:Branches()
     if not branches then return FG:Print("Select a hybrid guide in /fg first.") end
+    if msg:match("^here%s*$") then return Guide:StartDungeonTrip(nil, "all") end
     if msg == "back" then return Guide:ReturnToSolo() end
     local mode, number = msg:match("^(%a*)%s*(%d+)%s*$")
     local branch = branches[tonumber(number)]
@@ -1910,7 +1987,7 @@ SlashCmdList.FACTORUIDEDUNGEON = function(msg)
         return Guide:StartDungeonTrip(tonumber(number), mode == "" and "run" or mode)
     end
     FG:Print(
-        "/fgd here N = local pickups, prep N = full prep, N = dungeon, turn N = ready returns, finish N = follow-ups, back = solo"
+        "/fgd here = all local prep, here N = one, prep N = full prep, N = dungeon, turn N = ready returns, finish N = follow-ups, back = solo"
     )
     for i, b in ipairs(branches) do
         local pickups, returns = Guide:DungeonCounts(b)
@@ -1920,13 +1997,6 @@ end
 
 -- Surface local opportunities without moving the solo cursor or auto-accepting.
 local notices, lastMap, lastGuide = {}
-
--- Budget a return to the point where we left the solo path, even when the next
--- stop is across a zone boundary. Allow 50% extra walking and 10s for dialogue.
-local function PickupSeconds(step)
-    local yards = Distance(step)
-    return yards and math.ceil(10 + 2 * 1.5 * yards / 7)
-end
 
 -- Keep a whole outdoor sequence together once its starter is in the log.
 -- It uses the ordinary trip cursor so finishing or pressing Solo resumes the same step.
@@ -2038,7 +2108,11 @@ local function Nearby(branches, map, level)
         end
     end
     if not best then return end
-    FG:Print("%s: %s (~%ds round trip). Solo dismisses this stop.", branches[number].name, best.t, cost)
+    local key = TaskKey(best)
+    if not notices[key] then
+        notices[key] = true
+        FG:Print("%s: %s (~%ds round trip). Solo dismisses this stop.", branches[number].name, best.t, cost)
+    end
     Guide:PointToPlace({
         pickup = best,
         branch = number,
@@ -2066,26 +2140,22 @@ function Guide:DungeonHints()
     end
     Nearby(branches, map, level)
     if not map or state.excursion then return end
-    for i, b in ipairs(branches) do
-        local function Hint(step, mode)
-            if step.m ~= map or notices[step] then return end
-            if mode == "prep" then
-                if (step.k == "accept" and not InWindow(b, level, step)) or not LocalPrep(step) then return end
-                mode = "here"
-            elseif not ReadyReturn(step) then
-                return
-            end
-            notices[step] = true
-            local pos = step.x and step.y and string.format(" (%.1f, %.1f)", step.x, step.y) or ""
-            FG:Print("Optional %s: %s%s - /fgd %s %d", b.name, step.t, pos, mode, i)
-        end
-        for _, step in ipairs(b.prep) do
-            Hint(step, "prep")
-        end
-        for _, step in ipairs(b.finish) do
-            Hint(step, "turn")
-        end
+    if
+        not FG:Get("guideShown")
+        or not FG:Get("uiShown")
+        or InCombatLockdown()
+        or IsInInstance()
+        or UnitOnTaxi("player")
+    then
+        return
     end
+    LocalTasks(branches, map, level, function(b, s, key)
+        if notices[key] then return end
+        local seconds = PickupSeconds(s)
+        if not seconds or seconds > 120 then return end
+        notices[key] = true
+        FG:Print("Nearby %s: %s (%.1f, %.1f) - /fgd here", b.name, s.t, s.x, s.y)
+    end)
 end
 
 --- The guide a character follows without having chosen one: the only guide made for its race
