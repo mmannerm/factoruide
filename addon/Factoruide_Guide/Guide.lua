@@ -1809,46 +1809,35 @@ local function InWindow(branch, level, step)
     return level >= branch.level - 5 and level <= branch.level + 2
 end
 
--- Shared by NPC automation and nearby pickup directions.
--- Cap extra prep quests at four and leave four slots immediately free.
--- Future solo pickups can still use those slots.
+-- Hybrid auto-accept and nearby directions share one reserve in all modes.
 function Guide:OptionalPickup(id)
     if not id or not route then return nil end
     if QuestIndex(blocked, id) then return false end
     local branches = self:Branches()
     if not branches then return nil end
-    -- Automatic prep keeps the same four-extra limit and solo exemptions.
-    local planned = route.soloAccepts or acceptIndex
-    if QuestIndex(planned, id) then return nil end
 
-    local eligible, extras = nil, {}
+    -- Count quests rather than zone headers. Check before the planned-quest
+    -- fallback so an explicit trip cannot consume the last four slots either.
+    local entries, quests = (C_QuestLog.GetNumQuestLogEntries or GetNumQuestLogEntries)()
+    if (quests or entries) >= 36 then return false end
+    if QuestIndex(route.soloAccepts or acceptIndex, id) then return nil end
+
+    local eligible
     for _, branch in ipairs(branches) do
         for _, step in ipairs(branch.prep) do
-            if step.k == "accept" then
-                local q = QuestId(step)
-                if q == id then
-                    if
-                        (state.excursion and (not route.soloAccepts or not QuestIndex(acceptIndex, id)))
-                        or step.es
-                        or state.skippedQuests[q]
-                    then
-                        return false
-                    end
-                    eligible = eligible or (InWindow(branch, UnitLevel("player"), step) and LocalPrep(step))
-                elseif not QuestIndex(planned, q) and QuestLog.IsOnQuest(q) then
-                    extras[q] = true
+            if step.k == "accept" and QuestId(step) == id then
+                if
+                    (state.excursion and (not route.soloAccepts or not QuestIndex(acceptIndex, id)))
+                    or step.es
+                    or state.skippedQuests[id]
+                then
+                    return false
                 end
+                eligible = eligible or (InWindow(branch, UnitLevel("player"), step) and LocalPrep(step))
             end
         end
     end
-    if not eligible then return eligible end
-    local count = 0
-    for _ in pairs(extras) do
-        count = count + 1
-    end
-    -- The Classic adapter exposes only the row count, including zone headers.
-    local entries, quests = (C_QuestLog.GetNumQuestLogEntries or GetNumQuestLogEntries)()
-    return count < 4 and (quests or entries) < 36
+    return eligible
 end
 
 function Guide:StartDungeonTrip(number, mode, batch)

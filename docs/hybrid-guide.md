@@ -4,7 +4,7 @@ Run `python3 scripts/hybrid-guide.py SOLO_DIR DUNGEON_DIR "New name" > hybrid.lu
 
 Select the hybrid in /fg. The guide points out eligible dungeon pickups and ready returns in your zone. Click Dungeons in either layout, select a row, then choose Local prep, Full prep, Run dungeon, Turn in or Finish quests. Solo resumes your saved step. Counts cover planned pickups (including locked prerequisites) and ready returns.
 
-In solo mode with auto-accept enabled, speaking to a giver can collect eligible dungeon prep quests from five levels before through two levels after the planned run level. Hold Shift to opt out. Automatic extras stop at four active prep-only quests or 36 total quests out of 40. Explicit prep is manual planning and can use more slots. Item starts and special dialogue may still need your input.
+In solo mode with auto-accept enabled, speaking to a giver can collect eligible dungeon prep quests from five levels before through two levels after the planned run level. Hold Shift to opt out. There is no separate dungeon quest cap. In every hybrid mode the addon stops automatic pickups at 36 of 40 quests, leaving four slots free. Turn in a quest to resume automatic pickups. You can still accept a quest manually. Item starts and special dialogue may still need your input.
 
 While following solo steps with auto-accept enabled, the arrow and waypoint can point to the closest eligible extra dungeon giver on the current map. The pickup button opens that dungeon. Click Solo to dismiss the giver for this zone visit. The solo task remains active, and directions return to it after pickup. Manual targets and dungeon trips take priority. Hold Shift to prevent a new suggestion.
 
@@ -25,4 +25,4 @@ New Horde City of Dalaran branches include the sewer key sequence. At levels 30â
 
 For Razorfen Kraul, accepting Blueleaf Tubers near Mebok starts the Ratchet equipment steps when Blueleaf Tubers is in the dungeon export. Check for the Command Stick before leaving. Other nearby, ready prerequisite returns in dungeon prep can appear individually if the solo route has no hand-in scheduled.
 
-Automatic prep uses the same position and automation checks as pickup suggestions. Extra quests still respect the log limits, so accept manually if needed. Solo defers an outdoor sequence for the zone visit. Full prep is also available from Dungeons. The original solo cursor, XP plan and time estimate do not include these temporary trips.
+Automatic prep uses the same position and automation checks as pickup suggestions. Automatic pickups still respect the four-slot reserve, so accept manually if needed. Solo defers an outdoor sequence for the zone visit. Full prep is also available from Dungeons. The original solo cursor, XP plan and time estimate do not include these temporary trips.
