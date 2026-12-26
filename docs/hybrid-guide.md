@@ -34,3 +34,13 @@ Automatic prep uses the same position and automation checks as pickup suggestion
 Horde hybrid exports include a Camp Gev'rek trip when a dungeon branch has an eligible camp pickup. At Thunder Bluff, Local prep includes these pickups across the map boundary. With auto-accept enabled, the guide groups them into an optional trip after nearby stops, leaving four log slots free. This trip to northern Mulgore can exceed two minutes. Solo dismisses the trip. Reopen Local prep to resume it.
 
 After Charlga, check the nearby tent for Willix the Importer. Manually accept when the group is ready or skip his pickup to skip the entire escort. Protect him to the entrance, wait for completion and turn in to him at the portal.
+
+### Optional trips on the solo route
+
+Updated Horde hybrids use the prep steps already present in the dungeon export. With auto-accept on, visiting these places within the dungeon level window can start a temporary trip. Solo dismisses it for the map visit. Full prep remains available. The usual two-minute estimate applies to reaching a trigger, not completing a trip. Combat, travel and hand-ins on these trips add time to the solo estimate.
+
+- Grom'gol from level 37 offers the Drowned City chain from The Vile Reef through the two underwater objectives and final pickups. Later solo copies are skipped once completed.
+- After The Wayward Warrior, take both quests at Da'grosh, complete them together, return for Kilgar and collect both follow-ups. Deliver It Is Time, Brother... on reaching Rog'mar to unlock the other two dungeon pickups.
+- Rogues take Sealed Azure Bag at Ravenholdt. In Azshara, visit Jediga's area to start the pickpocket, Xylem and fragment sequence before The Azure Key.
+- Check Gadgetzan and Camp Mojache after handing in the introductory quests. Click the wanted poster in Kargath. The Burning Steppes visit near Sha'ni offers a Flame Crest loop. Blackmaw Pouches allows a 145-second trigger near Ekkal. Manual pickups still require interaction.
+- Run dungeon outside Razorfen Downs or Maraudon offers the approach pickups first. Skip an unwanted pickup or enter the instance to continue with the quests in your log. Solo cancels the trip.

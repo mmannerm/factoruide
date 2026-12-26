@@ -1762,9 +1762,17 @@ function Guide:ReturnToSolo()
     if self:NearbyPickup() then return EndPickup(math.huge) end
     if not state or not state.excursion then return end
     local trip = state.excursion
+    if route.approach and not route.steps[state.step] then
+        return self:StartDungeonTrip(trip.number, "run", nil, true)
+    end
     local map = C_Map.GetBestMapForUnit("player")
     if trip.prepKey then
         deferred[trip.prepKey] = map
+        if route.visit then
+            for _, s in ipairs(route.steps) do
+                deferred[s.q] = map
+            end
+        end
     elseif trip.mode == "prep" or trip.mode == "here" or trip.mode == "all" then
         -- Dismissing combined prep defers only the work listed. Let naturally
         -- completed pickups still trigger newly unlocked outdoor sequences.
@@ -1815,7 +1823,7 @@ end
 
 local function InWindow(branch, level, step)
     -- The Horde key chain opens at 30 even on earlier planned runs.
-    if step.batch == 96984 then return level >= 30 and (level <= 35 or route.soloAccepts ~= nil) end
+    if step and step.batch == 96984 then return level >= 30 and (level <= 35 or route.soloAccepts ~= nil) end
     return level >= branch.level - 5 and level <= branch.level + 2
 end
 
@@ -1824,10 +1832,18 @@ local function PickupRoom()
     return 36 - (quests or entries)
 end
 
+-- Two solo breadcrumbs name the follow-up as an alternative. Protect
+-- the breadcrumb until hand-in, then allow the quest it led us to.
+local breadcrumbs = { [2865] = 2864, [7489] = 7492 }
+local function Excluded(id)
+    local parent = breadcrumbs[id]
+    return QuestIndex(excluded, id) and not (parent and QuestLog.IsQuestFlaggedCompleted(parent))
+end
+
 -- Hybrid auto-accept and nearby directions share one reserve in all modes.
 function Guide:OptionalPickup(id)
     if not id or not route then return nil end
-    if QuestIndex(excluded, id) or QuestIndex(escorts, id) then return false end
+    if Excluded(id) or QuestIndex(escorts, id) then return false end
     local branches = self:Branches()
     if not branches then return nil end
 
@@ -1879,7 +1895,7 @@ local function LocalTasks(branches, map, level, visit)
         if (s.m ~= map and s.via ~= map) or s.di or not s.x or not s.y or not s.q then return end
         local q = QuestId(s)
         if skipped[q] or not InWindow(b, level, s) or not LocalPrep(s) then return end
-        if s.k == "accept" and (QuestIndex(excluded, q) or IsDone(s, 0)) then return end
+        if s.k == "accept" and (Excluded(q) or IsDone(s, 0)) then return end
         if s.k == "objective" then
             local o = FindObjective(s)
             if o and o.finished then return end
@@ -1914,6 +1930,39 @@ local function CombinedPrep(branches, map, level, campOnly)
     return returns
 end
 
+-- Use a temporary trip just like a batch of outdoor dungeon prerequisites.
+-- A visit can contain follow-ups that unlock during the trip.
+local function VisitSteps(b, v, level)
+    if v.min and level < v.min or not InWindow(b, level) then return end
+    if v.after and not QuestLog.IsQuestFlaggedCompleted(v.after) then return end
+    if v.requires and not QuestLog.IsOnQuest(v.requires) and not QuestLog.IsQuestFlaggedCompleted(v.requires) then
+        return
+    end
+    local steps = {}
+    local skipped = (state.excursion or state).skippedQuests
+    for _, index in ipairs(v.rows) do
+        local s = b.prep[index]
+        local q = QuestId(s)
+        if not v.chain then
+            -- Independent pickups can be omitted individually. Let the player
+            -- turn in a held breadcrumb before leaving the shared giver.
+            if breadcrumbs[q] and QuestLog.IsOnQuest(breadcrumbs[q]) then return end
+            if not skipped[q] and not Excluded(q) and LocalPrep(s) and not IsDone(s, 0) then steps[#steps + 1] = s end
+        elseif not QuestLog.IsQuestFlaggedCompleted(q) then
+            if skipped[q] or Excluded(q) then return end
+            if s.k == "accept" then
+                if PendingPickup(s) then
+                    if (s.min and level < s.min) or (#steps == 0 and not CanTake(s)) or IsDone(s, 0) then return end
+                    steps[#steps + 1] = s
+                end
+            elseif s.k ~= "objective" or not QuestLog.IsComplete(q) then
+                steps[#steps + 1] = s
+            end
+        end
+    end
+    if #steps > 0 then return steps end
+end
+
 local function BranchSteps(branch, number, mode, batch, map)
     if mode == "run" then
         local missing = Guide:DungeonCounts(branch)
@@ -1938,11 +1987,12 @@ local function BranchSteps(branch, number, mode, batch, map)
     return steps
 end
 
-function Guide:StartDungeonTrip(number, mode, batch)
+function Guide:StartDungeonTrip(number, mode, batch, direct)
     local branches = self:Branches()
     if not branches then return end
     local map = C_Map.GetBestMapForUnit("player")
     local name, level, steps
+    local approach
     local camp = mode == "camp"
     if mode == "all" or camp then
         number, mode, name, level = nil, "all", "All local dungeons", UnitLevel("player")
@@ -1955,7 +2005,26 @@ function Guide:StartDungeonTrip(number, mode, batch)
         local branch = branches[number]
         if not branch then return end
         name, level = branch.name, branch.level
-        steps = BranchSteps(branch, number, mode, batch, map)
+        if mode == "run" and not direct and not IsInInstance() then
+            for _, v in ipairs(branch.visits or {}) do
+                if v.approach then
+                    steps = VisitSteps(branch, v, UnitLevel("player"))
+                    if steps then
+                        if #steps > PickupRoom() then
+                            FG:Print(
+                                "Automatic pickups leave four slots free. Make room or skip unwanted pickups before entering."
+                            )
+                        end
+                        approach = true
+                        mode = "prep"
+                        break
+                    end
+                end
+            end
+        end
+        if not steps then
+            steps = type(batch) == "table" and batch.steps or BranchSteps(branch, number, mode, batch, map)
+        end
     end
     if #steps == 0 then return FG:Print("No matching steps right now.") end
     local soloAccepts
@@ -1976,6 +2045,8 @@ function Guide:StartDungeonTrip(number, mode, batch)
     route = {
         soloAccepts = soloAccepts,
         camp = camp,
+        approach = approach,
+        visit = type(batch) == "table" and batch.steps ~= nil,
         spells = FG.Routes[state.route].spells,
         steps = steps,
         levelsIgnored = true,
@@ -2019,6 +2090,23 @@ local notices, lastMap, lastGuide = {}
 -- It uses the ordinary trip cursor so finishing or pressing Solo resumes the same step.
 local function OutdoorPrep(branches, map, level)
     for i, b in ipairs(branches) do
+        for _, v in ipairs(b.visits or {}) do
+            local anchor = v.anchor and b.prep[v.anchor] or v
+            if
+                not v.approach
+                and anchor.m == map
+                and not deferred[v.label]
+                and (PickupSeconds(anchor) or math.huge) <= (v.seconds or 120)
+            then
+                local steps = VisitSteps(b, v, level)
+                if steps and (steps[1].k ~= "accept" or PickupRoom() > 0) then
+                    deferred[v.label] = map
+                    FG:Print("%s: optional dungeon preparation. Solo dismisses this trip.", v.label)
+                    Guide:StartDungeonTrip(i, "prep", { steps = steps, q = v.label })
+                    return true
+                end
+            end
+        end
         for _, s in ipairs(b.prep) do
             local batch = s.batch
             -- A nearby completed prerequisite can be handed in without starting
@@ -2104,6 +2192,7 @@ local function Nearby(branches, map, level)
                 if
                     s.k == "accept"
                     and s.e == "npc"
+                    and not deferred[s.q]
                     and s.id
                     and s.m == map
                     and s.x
@@ -2320,6 +2409,9 @@ local function TrackInstance()
     if not route then return end
     local index = state.step
     local step = route.steps[index]
+    if route.approach and IsInInstance() then
+        return Guide:StartDungeonTrip(state.excursion.number, "run", nil, true)
+    end
     if not step or step.k ~= "dungeon" then return end
     if IsInInstance() then
         state.marks[index] = "inside"
