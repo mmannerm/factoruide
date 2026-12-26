@@ -5696,6 +5696,95 @@ assert(char.guide.step == 4 and #rowsSince("step", mark) == 1, "a step marked by
 onQuest[9101] = nil
 print("collector steps ok");
 (function()
+    local savedMap, savedLevel = here, playerLevel
+    local function accept(q, m, x, y)
+        return { q = q, k = "accept", m = m, x = x, y = y, t = "Offer", e = "npc", id = q, lvl = 46 }
+    end
+    local function branch(level, prep)
+        return {
+            level = level,
+            name = "Test",
+            prep = prep,
+            run = { { k = "dungeon", id = 999, t = "Enter", lvl = level } },
+            finish = {},
+        }
+    end
+    local z = branch(48, { accept(2865, 1446, 51.62, 26.8) })
+    local m = branch(46, { accept(7029, 1443, 23, 70), accept(7064, 1443, 27, 78), accept(7044, 1443, 32, 64) })
+    m.prep[2].min = 45
+    table.insert(m.run, { k = "objective", q = 7029, external = true, t = "Corruption", di = true, lvl = 46 })
+    local rogue = branch(56, {
+        accept(8234, 1416, 86, 79),
+        { k = "objective", q = 8234, t = "Pickpocket", lvl = 52, m = 1447, x = 38, y = 32 },
+        { k = "turnin", q = 8234, t = "Return", lvl = 52, m = 1447, x = 29, y = 40 },
+        accept(8235, 1447, 29, 40),
+        accept(8236, 1447, 29, 40),
+    })
+    local h = {
+        fromLevel = 28,
+        toLevel = 60,
+        race = 7,
+        class = 4,
+        faction = "Horde",
+        branches = { z, m, rogue },
+        steps = {
+            { k = "accept", q = 2864, t = "Intro", lvl = 46, alt = { 2865 } },
+            {
+                k = "accept",
+                q = 9997,
+                t = "Solo",
+                lvl = 55,
+            },
+        },
+    }
+    local prepare = dofile("addon/tools/hybrid-prep.lua")
+    prepare(h)
+    rogue.prep[4].pre, rogue.prep[5].pre = { 8234 }, { 8235 }
+    FG.Routes.batches = h
+    here, playerLevel = { 1446, 0.5162, 0.268 }, 46
+    useRoute("batches")
+    assert(FG.Guide:OptionalPickup(2865) == false)
+    completed[2864] = true
+    FG.Guide:Advance()
+    FG.Guide:DungeonHints()
+    assert(char.guide.excursion and FG.Guide:OptionalPickup(2865))
+    Click("Solo")
+    FG.Guide:DungeonHints()
+    assert(FG.Guide:Route() == h and not FG.Guide:NearbyPickup(), "Solo dismisses the new visit")
+    local run = SlashCmdList.FACTORUIDEDUNGEON
+    char.guide.skippedQuests[7029] = true
+    run("2")
+    assert(not FG.Guide:WantsQuest(7029) and FG.Guide:WantsQuest(7044), "independent approach pickups survive skips")
+    Click("Solo")
+    char.guide.skippedQuests[7029] = nil
+    run("2")
+    assert(FG.Guide:WantsQuest(7029) and FG.Guide:WantsQuest(7044))
+    onQuest[7029], onQuest[7064], onQuest[7044] = true, true, true
+    FG.Guide:Advance()
+    local steps = FG.Guide:Route().steps
+    assert(steps[1].k == "dungeon" and steps[2].q == 7029, "rebuild run after approach pickups")
+    Click("Solo")
+    onQuest[7029], onQuest[7064], onQuest[7044] = nil, nil, nil
+    run("2")
+    local instance = IsInInstance
+    IsInInstance = function() return true end
+    fire("ZONE_CHANGED_NEW_AREA")
+    assert(not FG.Guide:WantsQuest(7029), "summon bypasses approach")
+    IsInInstance = instance
+    Click("Solo")
+    playerLevel, here = 55, { 1447, 0.2256, 0.5142 }
+    FG.Guide:DungeonHints()
+    assert(FG.Guide:Route() == h, "do not start at Xylem without starter")
+    onQuest[8234] = true
+    FG.Guide:DungeonHints()
+    assert(FG.Guide:Route().steps[1].t == "Pickpocket" and FG.Guide:WantsQuest(8236))
+    Click("Solo")
+    completed[2864], onQuest[8234] = nil, nil
+    here, playerLevel = savedMap, savedLevel
+    useRoute("step-test")
+    FG.Routes.batches = nil
+end)();
+(function()
     local prepare = dofile("addon/tools/hybrid-prep.lua")
     local function branch(id)
         return {

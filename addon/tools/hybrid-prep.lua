@@ -209,15 +209,87 @@ end
 -- Camp Gev'rek is outside Thunder Bluff on the Mulgore map.
 local camp = { [96774] = true, [97196] = true, [96776] = true, [96775] = true, [97197] = true, [97198] = true }
 
+-- Keep the original solo indexes and the full dungeon plan. An optional
+-- visit borrows only the indicated steps of this particular export.
+local function visits(b, class)
+    b.visits = nil
+    local function add(label, anchor, ids, opts)
+        local stop = opts or {}
+        local wanted = {}
+        for _, q in ipairs(ids) do
+            wanted[q] = true
+        end
+        local rows = {}
+        for i, s in ipairs(b.prep) do
+            if
+                wanted[s.q]
+                and (not stop.map or s.m == stop.map)
+                and not (s.q == stop.untilPickup and s.k == "turnin")
+                and not (s.q == stop.returnFirst and s.k == "accept")
+            then
+                if s.k ~= "accept" then stop.chain = true end
+                rows[#rows + 1] = i
+                wanted[s.q] = "found"
+                if s.k == "accept" and s.q == anchor then stop.anchor = i end
+            end
+        end
+        for _, found in pairs(wanted) do
+            if found ~= "found" then return end
+        end
+        if not (stop.anchor or stop.m or stop.approach) then return end
+        if stop.pair then
+            -- Both pickups, then both sets of objectives, then both hand-ins.
+            local ordered = {}
+            for _, kind in ipairs({ "accept", "objective", "turnin" }) do
+                for _, index in ipairs(rows) do
+                    local s = b.prep[index]
+                    if (s.q == anchor or s.q == stop.pair) and s.k == kind then table.insert(ordered, index) end
+                end
+            end
+            for _, index in ipairs(rows) do
+                local q = b.prep[index].q
+                if q ~= anchor and q ~= stop.pair then table.insert(ordered, index) end
+            end
+            rows = ordered
+        end
+        stop.rows, stop.label = rows, label
+        b.visits = b.visits or {}
+        table.insert(b.visits, stop)
+    end
+    add("Grom'gol", 629, { 629, 95748, 95770, 95773, 95776, 95775 }, { min = 37 })
+    add(
+        "Da'grosh",
+        94748,
+        { 94748, 94745, 94768, 94975, 95278 },
+        { map = 2548, after = 94744, pair = 94745, untilPickup = 95278 }
+    )
+    add("Rog'mar", 94968, { 95278, 94968, 94972 }, { requires = 95278, min = 40, returnFirst = 95278 })
+    add("Gadgetzan", 2865, { 2865 })
+    add("Kargath", 4081, { 4081 })
+    add("Camp Mojache", 7489, { 7489, 7441, 7481 })
+    add("Flame Crest", nil, { 4862, 4729, 4866 }, { m = 1428, x = 79.95, y = 45.4 })
+    add("Blackmaw", 97327, { 97327 }, { seconds = 145 })
+    if class == 4 then
+        add("Ravenholdt", 8234, { 8234 }, { map = 1416 })
+        add("Xylem", nil, { 8234, 8235, 8236 }, { map = 1447, m = 1447, x = 22.56, y = 51.42, requires = 8234 })
+    end
+    add("Razorfen Downs", nil, { 6626 }, { approach = true })
+    add("Maraudon", nil, { 7029, 7064, 7044 }, { approach = true })
+end
+
 return function(guide)
     for _, b in ipairs(guide.branches) do
         if guide.faction == "Horde" then
             for _, s in ipairs(b.prep) do
+                if s.k == "accept" and s.q == 4081 then
+                    s.t = "Click the WANTED notice in Kargath for KILL ON SIGHT: Dark Iron Dwarves."
+                end
                 if s.k == "accept" and s.m == 1412 and camp[s.q] then s.via = 1456 end
             end
         end
         local id = b.run[1].id
         if id == 16544 and guide.faction == "Horde" then dalaran(b) end
         if id == 491 then kraul(b) end
+        if guide.faction == "Horde" then visits(b, guide.class) end
     end
 end
