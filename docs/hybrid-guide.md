@@ -28,3 +28,9 @@ New Horde City of Dalaran branches include the sewer key sequence. At levels 30â
 For Razorfen Kraul, accepting Blueleaf Tubers near Mebok starts the Ratchet equipment steps when Blueleaf Tubers is in the dungeon export. Check for the Command Stick before leaving. Other nearby, ready prerequisite returns in dungeon prep can appear individually if the solo route has no hand-in scheduled.
 
 Automatic prep uses the same position and automation checks as pickup suggestions. Automatic pickups still respect the four-slot reserve, so accept manually if needed. Solo defers an outdoor sequence for the zone visit. Full prep is also available from Dungeons. The original solo cursor, XP plan and time estimate do not include these temporary trips.
+
+### Thunder Bluff and Razorfen Kraul
+
+Horde hybrid exports include a Camp Gev'rek trip when a dungeon branch has an eligible camp pickup. At Thunder Bluff, Local prep includes these pickups across the map boundary. With auto-accept enabled, the guide groups them into an optional trip after nearby stops, leaving four log slots free. This trip to northern Mulgore can exceed two minutes. Solo dismisses the trip. Reopen Local prep to resume it.
+
+After Charlga, check the nearby tent for Willix the Importer. Manually accept when the group is ready or skip his pickup to skip the entire escort. Protect him to the entrance, wait for completion and turn in to him at the portal.
