@@ -5871,6 +5871,8 @@ do
             { k = "accept", q = 9193, t = "Planned alternative", lvl = 30 },
         },
     }
+    local escort = { k = "accept", q = 9985, t = "Escort", lvl = 26, m = 1426, x = 50, y = 47, es = true }
+    b.prep[#b.prep + 1] = escort
     FG.Routes.hybrid = hybrid
     useRoute("hybrid")
     assert(char.guide.step == 2 and not FG.Guide:WantsQuest(9191), "outleveled leaf skipped")
@@ -5967,6 +5969,60 @@ do
         Click("Dungeons")
         assert(FG.Guide:OptionalPickup(9993) == false and FG.Guide:WantsQuest(9192))
         assert(FG.Guide:OptionalPickup(9193) == nil and FG.Guide:WantsQuest(9193))
+        local function task(q, t) return { k = "accept", q = q, t = t, lvl = 30, m = 1426, x = 50, y = 47 } end
+        local handin = task(9980, "Hand in")
+        handin.k = "turnin"
+        local second = {
+            name = "Second",
+            level = 35,
+            prep = { task(9981, "Key"), pickup, task(9993, "Excluded") },
+            run = b.run,
+            finish = { handin },
+        }
+        local late = { name = "Late", level = 36, prep = { task(9982, "Too early") }, run = b.run, finish = {} }
+        hybrid.branches[2], hybrid.branches[3] = second, late
+        local complete, printMessage = C_QuestLog.IsComplete, FG.Print
+        onQuest[9980] = true
+        C_QuestLog.IsComplete = function(q) return q == 9980 end
+        FG:Save("autoAccept", false)
+        local messages = {}
+        FG.Print = function(_, fmt, ...) messages[#messages + 1] = string.format(fmt, ...) end
+        scan(0.5, 1453)
+        scan(0.1)
+        assert(#messages == 0, "no distant or cross-map alerts")
+        scan(0.5)
+        scan(0.5)
+        assert(
+            #messages == 4 and messages[2]:find("Escort") and messages[3]:find("Second: Key"),
+            "one nearby notice per eligible task"
+        )
+        FG.Print = printMessage
+        FG:Save("autoAccept", nil)
+        Click("Local prep")
+        local tasks = FG.Guide:Route().steps
+        assert(#tasks == 4 and tasks[1] == handin and FG.Guide:WantsQuest(9981) and FG.Guide:WantsQuest(1102))
+        assert(
+            FG.Guide:WantsQuest(9985) and FG.Guide:OptionalPickup(9985) == false,
+            "manual escort despite older plan level"
+        )
+        Click("Local prep - All dungeons")
+        Click("Local (one)")
+        assert(FG.Guide:WantsQuest(1102) and not FG.Guide:WantsQuest(9981))
+        Click("Solo")
+        assert(char.guide.step == 2)
+        second.finish = {}
+        second.prep = { handin }
+        run("here")
+        assert(FG.Guide:Route().steps[1] == handin)
+        Click("Solo")
+        scan(0.5)
+        assert(not char.guide.excursion, "dismissing local prep defers the nearby prerequisite hand-in")
+        table.remove(b.prep)
+        hybrid.branches[2], hybrid.branches[3] = nil, nil
+        C_QuestLog.IsComplete = complete
+        onQuest[9980] = nil
+        here = pos
+        Click("Dungeons")
         Click("Local prep")
         C_QuestLog.GetNumQuestLogEntries = function() return 36 end
         assert(FG.Guide:OptionalPickup(1102) == false, "reserve in explicit prep")

@@ -2,9 +2,11 @@
 
 Run `python3 scripts/hybrid-guide.py SOLO_DIR DUNGEON_DIR "New name" > hybrid.lua` in a built checkout with LuaJIT, Python 3 and the unpacked Forever database. Each directory must contain the corresponding request.json and addon-guide.lua from the same saved start. Use a unique name. Add the generated route to the same Factoruide_Data installation as the source guides so shared services remain available. Keep the original exports. This addon overlay is separate from the desktop editor. Older addons follow only the solo steps.
 
-Select the hybrid in /fg. The guide points out eligible dungeon pickups and ready returns in your zone. Click Dungeons in either layout, select a row, then choose Local prep, Full prep, Run dungeon, Turn in or Finish quests. Solo resumes your saved step. Counts cover planned pickups (including locked prerequisites) and ready returns.
+Select the hybrid in /fg. Click Dungeons then Local prep to list currently available tasks for all level-appropriate branches on this map. Ready returns come first. Reopen Local prep after unlocking more quests. For a single dungeon, select a row and choose Local (one), Full prep, Run dungeon, Turn in or Finish quests. Solo resumes your saved step. Counts cover planned pickups (including locked prerequisites) and ready returns.
 
 In solo mode with auto-accept enabled, speaking to a giver can collect eligible dungeon prep quests from five levels before through two levels after the planned run level. Hold Shift to opt out. There is no separate dungeon quest cap. In every hybrid mode the addon stops automatic pickups at 36 of 40 quests, leaving four slots free. Turn in a quest to resume automatic pickups. You can still accept a quest manually. Item starts and special dialogue may still need your input.
+
+During solo play, chat points out nearby dungeon pickups, prerequisite work and ready returns within the same two-minute estimate, even with auto-accept off. Each task is announced once per map visit. Only the hybrid guide’s dungeon branches are checked.
 
 While following solo steps with auto-accept enabled, the arrow and waypoint can point to the closest eligible extra dungeon giver on the current map. The pickup button opens that dungeon. Click Solo to dismiss the giver for this zone visit. The solo task remains active, and directions return to it after pickup. Manual targets and dungeon trips take priority. Hold Shift to prevent a new suggestion.
 
@@ -12,7 +14,7 @@ The estimate budgets a round trip at 7 yards per second with 50% extra distance 
 
 Use /fgd for the numbered list and substitute a number for N.
 
-- `/fgd here N` shows currently available local pickups and active prerequisite steps. `/fgd prep N` follows the full prerequisite and pickup list in the dungeon route's order. This can involve travel and higher level quests.
+- `/fgd here` opens combined Local prep. `/fgd here N` shows currently available local pickups and active prerequisite steps. `/fgd prep N` follows the full prerequisite and pickup list in the dungeon route's order. This can involve travel and higher level quests.
 - `/fgd N` starts at the entrance. Inside, the guide uses the quests in your log when you started the branch and quests offered inside. Reopen the branch after accepting more outside.
 - `/fgd turn N` guides ready returns. `/fgd finish N` also includes remaining outdoor objectives for those dungeon quests.
 - `/fgd back` restores your solo step. Finishing a branch or reloading also resumes solo. To continue inside after reload, enter the dungeon command again.
