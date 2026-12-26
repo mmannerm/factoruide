@@ -5748,6 +5748,17 @@ print("collector steps ok");
     assert(FG.Guide:OptionalPickup(544), "key before later planned run")
     d.level = 31
     onQuest[544] = true
+    playerLevel = 36
+    FG.Guide:DungeonHints()
+    assert(not char.guide.excursion and not FG.Guide:OptionalPickup(93680), "no late starter")
+    playerLevel = 30
+    SlashCmdList.FACTORUIDEDUNGEON("prep 1")
+    assert(char.guide.excursion)
+    here = { 1416, 0.1974, 0.8725 }
+    Click("Solo")
+    FG.Guide:DungeonHints()
+    assert(FG.Guide:Route() == h, "no automatic restart after manual prep")
+    here = { 1424, 0.616, 0.2085 }
     FG.Guide:DungeonHints()
     assert(char.guide.excursion and FG.Guide:Route().steps[char.guide.step].q == 93680)
     assert(FG.Guide:WantsQuest(9999), "solo offer remains available")
@@ -5758,6 +5769,13 @@ print("collector steps ok");
     here = { 1424, 0.616, 0.2085 }
     FG.Guide:DungeonHints()
     assert(char.guide.excursion and not FG.Guide:OptionalPickup(545))
+    playerLevel = 36
+    assert(FG.Guide:OptionalPickup(93680), "continue a started chain after levelling")
+    local countLog = C_QuestLog.GetNumQuestLogEntries
+    C_QuestLog.GetNumQuestLogEntries = function() return 36 end
+    assert(not FG.Guide:OptionalPickup(93680), "reserve four slots in automatic prep")
+    C_QuestLog.GetNumQuestLogEntries = countLog
+    playerLevel = 31
     onQuest[93680] = true
     C_QuestLog.GetQuestObjectives = function(q) return { { text = "done", finished = true } } end
     local complete = C_QuestLog.IsComplete

@@ -126,19 +126,20 @@ end
 
 -- https://www.warcrafttavern.com/forever/guides/razorfen-kraul-quests
 local function kraul(b)
-    local prep = {}
+    local prep, insertAt = {}, 1
     for _, s in ipairs(b.prep) do
         if s.q ~= 1221 or s.k ~= "objective" or (s.id ~= 5897 and s.id ~= 5880 and s.id ~= 6684) then
             prep[#prep + 1] = s
         end
         if s.q == 1221 and s.k == "accept" then
+            insertAt = #prep + 1
             s.t =
                 "Accept Blueleaf Tubers from Mebok Mizzyrix. Check for the Command Stick and take the manual and crate beside him."
         end
     end
     if has(prep, 1221) or has(b.run, 1221) then
         local function tool(id, name, text, x, y)
-            prep[#prep + 1] = {
+            table.insert(prep, insertAt, {
                 k = "objective",
                 q = 1221,
                 batch = 1221,
@@ -153,7 +154,8 @@ local function kraul(b)
                 x = x,
                 y = y,
                 lvl = b.level,
-            }
+            })
+            insertAt = insertAt + 1
         end
         tool(
             5897,

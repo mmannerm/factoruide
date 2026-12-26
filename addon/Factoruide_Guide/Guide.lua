@@ -1754,7 +1754,15 @@ end
 function Guide:ReturnToSolo()
     if self:NearbyPickup() then return EndPickup(math.huge) end
     if not state or not state.excursion then return end
-    if state.excursion.prepKey then deferred[state.excursion.prepKey] = C_Map.GetBestMapForUnit("player") end
+    local trip = state.excursion
+    local map = C_Map.GetBestMapForUnit("player")
+    if trip.prepKey then
+        deferred[trip.prepKey] = map
+    elseif trip.mode == "prep" or trip.mode == "here" then
+        for _, s in ipairs(FG.Routes[state.route].branches[trip.number].prep) do
+            if s.batch or s.k == "turnin" then deferred[s.batch or s.q] = map end
+        end
+    end
     UseRoute(state.route)
     FG:Print("Resuming solo at step %d.", state.step)
     self:Resync(true)
@@ -1956,6 +1964,7 @@ local function OutdoorPrep(branches, map, level)
             if
                 batch
                 and not deferred[batch]
+                and (batch ~= 96984 or InWindow(b, level, s))
                 and s.m == map
                 and QuestLog.IsOnQuest(s.q)
                 and (s.q == batch and s.k == "objective" or s.q ~= batch and not QuestLog.IsOnQuest(batch))
