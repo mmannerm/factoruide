@@ -5896,12 +5896,20 @@ do
         pickup.es = true
         fire("QUEST_DETAIL")
         pickup.es = nil
+        assert(accepted == 1, "reserve log space and respect levels and escorts")
         for i = 1, 4 do
             table.insert(b.prep, { k = "accept", q = 9900 + i })
             onQuest[9900 + i] = true
         end
+        C_QuestLog.GetNumQuestLogEntries = function() return 41, 35 end
         fire("QUEST_DETAIL")
-        assert(accepted == 1, "reserve log space and respect levels and escorts")
+        assert(accepted == 2, "fifth dungeon pickup allowed with five slots free")
+        C_QuestLog.GetNumQuestLogEntries = function() return 43, 36 end
+        fire("QUEST_DETAIL")
+        GetQuestID = function() return 9193 end
+        fire("QUEST_DETAIL")
+        assert(accepted == 2, "optional and planned pickups leave four slots free")
+        C_QuestLog.GetNumQuestLogEntries = oldCount
         for i = 1, 4 do
             table.remove(b.prep)
             onQuest[9900 + i] = nil
@@ -5960,6 +5968,10 @@ do
         assert(FG.Guide:OptionalPickup(9993) == false and FG.Guide:WantsQuest(9192))
         assert(FG.Guide:OptionalPickup(9193) == nil and FG.Guide:WantsQuest(9193))
         Click("Local prep")
+        C_QuestLog.GetNumQuestLogEntries = function() return 36 end
+        assert(FG.Guide:OptionalPickup(1102) == false, "reserve in explicit prep")
+        C_QuestLog.GetNumQuestLogEntries = oldCount
+        assert(FG.Guide:OptionalPickup(1102) == nil, "planned pickup resumes with space")
         assert(FG.Guide:Route().spells == hybrid.spells and FG.Guide:OptionalPickup(9192) == false)
         assert(FG.Guide:WantsQuest(1102))
         Click("Solo")
@@ -5967,6 +5979,9 @@ do
         FG.Guide:ToggleMode()
         Click("Dungeons")
         Click("Run dungeon")
+        C_QuestLog.GetNumQuestLogEntries = function() return 37 end
+        assert(FG.Guide:OptionalPickup(6522) == false, "reserve inside a run")
+        C_QuestLog.GetNumQuestLogEntries = oldCount
         assert(FG.Guide:Route().steps[1].k == "dungeon")
         Click("Solo")
         FG.Guide:ToggleMode()
