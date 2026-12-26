@@ -1770,6 +1770,7 @@ function Guide:ReturnToSolo()
         -- completed pickups still trigger newly unlocked outdoor sequences.
         local prep = trip.mode == "all" and route.steps or FG.Routes[state.route].branches[trip.number].prep
         for _, s in ipairs(prep) do
+            if map and s.via == map then deferred.camp = map end
             if trip.mode == "all" and not route.steps[state.step] then
                 if ReadyReturn(s) then deferred[s.batch or s.q] = map end
             elseif s.batch or s.k == "turnin" then
@@ -1818,6 +1819,11 @@ local function InWindow(branch, level, step)
     return level >= branch.level - 5 and level <= branch.level + 2
 end
 
+local function PickupRoom()
+    local entries, quests = (C_QuestLog.GetNumQuestLogEntries or GetNumQuestLogEntries)()
+    return 36 - (quests or entries)
+end
+
 -- Hybrid auto-accept and nearby directions share one reserve in all modes.
 function Guide:OptionalPickup(id)
     if not id or not route then return nil end
@@ -1827,8 +1833,7 @@ function Guide:OptionalPickup(id)
 
     -- Count quests rather than zone headers. Check before the planned-quest
     -- fallback so an explicit trip cannot consume the last four slots either.
-    local entries, quests = (C_QuestLog.GetNumQuestLogEntries or GetNumQuestLogEntries)()
-    if (quests or entries) >= 36 then return false end
+    if PickupRoom() <= 0 then return false end
     if QuestIndex(route.soloAccepts or acceptIndex, id) then return nil end
 
     local eligible
@@ -1836,7 +1841,11 @@ function Guide:OptionalPickup(id)
         for _, step in ipairs(branch.prep) do
             if step.k == "accept" and QuestId(step) == id then
                 if
-                    (state.excursion and (not route.soloAccepts or not QuestIndex(acceptIndex, id)))
+                    (
+                        state.excursion
+                        and (not route.soloAccepts or not QuestIndex(acceptIndex, id))
+                        and not (route.camp and step.m == 1456 and not state.excursion.skippedQuests[id])
+                    )
                     or step.es
                     or state.skippedQuests[id]
                 then
@@ -1867,7 +1876,7 @@ local function LocalTasks(branches, map, level, visit)
     if not map then return end
     local skipped = (state.excursion or state).skippedQuests
     local function consider(b, s)
-        if s.m ~= map or s.di or not s.x or not s.y or not s.q then return end
+        if (s.m ~= map and s.via ~= map) or s.di or not s.x or not s.y or not s.q then return end
         local q = QuestId(s)
         if skipped[q] or not InWindow(b, level, s) or not LocalPrep(s) then return end
         if s.k == "accept" and (QuestIndex(excluded, q) or IsDone(s, 0)) then return end
@@ -1888,10 +1897,12 @@ local function LocalTasks(branches, map, level, visit)
     end
 end
 
-local function CombinedPrep(branches, map, level)
+local function CombinedPrep(branches, map, level, campOnly)
+    local room = campOnly and PickupRoom()
     local seen, returns, other = {}, {}, {}
     LocalTasks(branches, map, level, function(_, s, key)
         if seen[key] then return end
+        if campOnly and (s.via ~= map or #other >= room or Guide:OptionalPickup(QuestId(s)) == false) then return end
         seen[key] = true
         local list = s.k == "turnin" and returns or other
         list[#list + 1] = s
@@ -1917,7 +1928,7 @@ local function BranchSteps(branch, number, mode, batch, map)
         if
             (mode == "prep" and (not batch or step.batch == batch or step == batch))
             or (mode == "turn" and ReadyReturn(step))
-            or (mode == "here" and map and step.m == map and LocalPrep(step))
+            or (mode == "here" and map and (step.m == map or step.via == map) and LocalPrep(step))
             or (mode == "finish" and QuestLog.IsOnQuest(QuestId(step)))
             or (mode == "run" and (not step.external or QuestLog.IsOnQuest(QuestId(step))))
         then
@@ -1932,9 +1943,14 @@ function Guide:StartDungeonTrip(number, mode, batch)
     if not branches then return end
     local map = C_Map.GetBestMapForUnit("player")
     local name, level, steps
-    if mode == "all" then
-        number, name, level = nil, "All local dungeons", UnitLevel("player")
-        steps = CombinedPrep(branches, map, level)
+    local camp = mode == "camp"
+    if mode == "all" or camp then
+        number, mode, name, level = nil, "all", "All local dungeons", UnitLevel("player")
+        steps = CombinedPrep(branches, map, level, camp)
+        if camp then
+            if #steps == 0 then return end
+            name = "Camp Gev'rek in northern Mulgore - optional longer trip. Solo dismisses"
+        end
     else
         local branch = branches[number]
         if not branch then return end
@@ -1943,7 +1959,7 @@ function Guide:StartDungeonTrip(number, mode, batch)
     end
     if #steps == 0 then return FG:Print("No matching steps right now.") end
     local soloAccepts
-    if batch then
+    if batch or camp then
         -- Keep normal solo offers available at shared hubs during automatic prep.
         soloAccepts = {}
         for q in pairs(acceptIndex) do
@@ -1959,6 +1975,7 @@ function Guide:StartDungeonTrip(number, mode, batch)
     state.step, state.marks, state.skippedQuests, state.handedIn, state.farm = 1, {}, {}, {}, nil
     route = {
         soloAccepts = soloAccepts,
+        camp = camp,
         spells = FG.Routes[state.route].spells,
         steps = steps,
         levelsIgnored = true,
@@ -2107,7 +2124,11 @@ local function Nearby(branches, map, level)
             end
         end
     end
-    if not best then return end
+    if not best then
+        -- The camp is a separate excursion, never a two-minute pickup.
+        if map == 1456 and not deferred.camp then Guide:StartDungeonTrip(nil, "camp") end
+        return
+    end
     local key = TaskKey(best)
     if not notices[key] then
         notices[key] = true
@@ -2151,6 +2172,13 @@ function Guide:DungeonHints()
     end
     LocalTasks(branches, map, level, function(b, s, key)
         if notices[key] then return end
+        if s.via == map then
+            if not deferred.camp then
+                notices[key] = true
+                FG:Print("Camp Gev'rek, Mulgore: %s - %s. Longer trip: /fgd here", b.name, s.t)
+            end
+            return
+        end
         local seconds = PickupSeconds(s)
         if not seconds or seconds > 120 then return end
         notices[key] = true

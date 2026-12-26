@@ -5835,6 +5835,76 @@ print("collector steps ok");
     assert(FG.Guide:Route() == h, "shared hand-in deferred for both branches")
     C_QuestLog.IsComplete = complete
     onQuest[9921] = nil
+
+    -- The escort must never start automatically, and skipping its pickup
+    -- must not leave the group stuck on its objective or hand-in.
+    local run = SlashCmdList.FACTORUIDEDUNGEON
+    local instance = IsInInstance
+    IsInInstance = function() return true end
+    run("2")
+    assert(#FG.Guide:Route().steps == 4 and FG.Guide:IsEscort(1144) and FG.Guide:OptionalPickup(1144) == false)
+    FG.Guide:ToggleSkip(2)
+    assert(FG.Guide:Route() == h)
+    run("2")
+    onQuest[1144] = true
+    FG.Guide:Advance()
+    assert(FG.Guide:Route().steps[char.guide.step].k == "objective")
+    C_QuestLog.IsComplete = function(q) return q == 1144 end
+    C_QuestLog.GetQuestObjectives = function() return { { text = "Help Willix the Importer escape", finished = true } } end
+    FG.Guide:Advance()
+    assert(FG.Guide:Route().steps[char.guide.step].k == "turnin")
+    Click("Solo")
+    onQuest[1144] = nil
+    C_QuestLog.GetQuestObjectives = go
+    C_QuestLog.IsComplete = complete
+    IsInInstance = instance
+
+    local camp = branch(999)
+    h.steps[1].lvl = 39
+    camp.level = 39
+    camp.prep = {
+        {
+            k = "accept",
+            q = 96774,
+            m = 1412,
+            x = 32.5,
+            y = 20.66,
+            lvl = 39,
+            min = 30,
+            e = "npc",
+            id = 264074,
+            t = "Idol",
+        },
+        { k = "accept", q = 97196, m = 1412, x = 34.56, y = 23, lvl = 39, t = "Eye" },
+        { k = "accept", q = 1049, m = 1456, x = 95, y = 5, lvl = 39, t = "City pickup" },
+        { k = "accept", q = 9998, m = 1412, x = 33, y = 21, lvl = 39, t = "Unrelated" },
+    }
+    table.insert(h.branches, camp)
+    prepare(h)
+    local entries = C_QuestLog.GetNumQuestLogEntries
+    here, playerLevel = { 1456, 0.54, 0.81 }, 33
+    FG.Guide:DungeonHints()
+    assert(FG.Guide:Route() == h, "too early for camp")
+    playerLevel = 39
+    C_QuestLog.GetNumQuestLogEntries = function() return 40, 36 end
+    FG.Guide:DungeonHints()
+    assert(FG.Guide:Route() == h, "no automatic trip with only four slots")
+    C_QuestLog.GetNumQuestLogEntries = function() return 40, 35 end
+    FG.Guide:DungeonHints()
+    local trip = FG.Guide:Route().steps
+    assert(#trip == 1 and trip[1].m == 1412 and trip[1].q == 96774 and FG.Guide:OptionalPickup(96774))
+    assert(FG.Guide:OptionalPickup(1049), "keep city pickups available during the trip")
+    Click("Solo")
+    FG.Guide:DungeonHints()
+    assert(FG.Guide:Route() == h, "one Solo click defers both pickups even with only one usable slot")
+    run("here")
+    assert(FG.Guide:WantsQuest(96774) and not FG.Guide:WantsQuest(9998))
+    here = { 1412, 0.325, 0.207 }
+    onQuest[96774], onQuest[97196], onQuest[1049] = true, true, true
+    FG.Guide:Advance()
+    assert(FG.Guide:Route() == h and char.guide.step == 1)
+    onQuest[96774], onQuest[97196], onQuest[1049] = nil, nil, nil
+    C_QuestLog.GetNumQuestLogEntries = entries
     here, playerLevel = old, level
     useRoute("step-test")
     FG.Routes.errands = nil

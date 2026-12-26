@@ -178,15 +178,44 @@ local function kraul(b)
         if s.q == 1221 and s.k == "objective" then
             s.t = "Blueleaf Tubers: summon the gopher with the crate, use the Command Stick and collect 6 tubers"
         end
-        if s.q == 6522 and s.k == "accept" then
-            s.t =
-                "Loot Charlga's Small Scroll to start An Unholy Alliance. Check Willix's tent by Charlga for the optional escort before leaving."
+        if s.q == 6522 and s.k == "accept" then s.t = "Loot Charlga's Small Scroll to start An Unholy Alliance." end
+    end
+    -- Willix starts the escort immediately. Keep all three rows on the same
+    -- quest so skipping the offer also skips the escort and hand-in.
+    if not has(b.run, 1144) and not has(b.finish, 1144) then
+        local function willix(kind, text)
+            b.run[#b.run + 1] = {
+                k = kind,
+                q = 1144,
+                lvl = b.level,
+                di = true,
+                e = "npc",
+                id = 4508,
+                n = "Willix the Importer",
+                t = text,
+                es = kind == "accept",
+                min = 22,
+            }
         end
+        willix(
+            "accept",
+            "Optional: after Charlga, accept Willix the Importer in the nearby tent only when ready. Skip this pickup to pass."
+        )
+        willix("objective", "Protect Willix on the way to the entrance. Wait for quest credit before leaving.")
+        willix("turnin", "Turn in Willix the Importer to Willix at the entrance portal.")
     end
 end
 
+-- Camp Gev'rek is outside Thunder Bluff on the Mulgore map.
+local camp = { [96774] = true, [97196] = true, [96776] = true, [96775] = true, [97197] = true, [97198] = true }
+
 return function(guide)
     for _, b in ipairs(guide.branches) do
+        if guide.faction == "Horde" then
+            for _, s in ipairs(b.prep) do
+                if s.k == "accept" and s.m == 1412 and camp[s.q] then s.via = 1456 end
+            end
+        end
         local id = b.run[1].id
         if id == 16544 and guide.faction == "Horde" then dalaran(b) end
         if id == 491 then kraul(b) end
