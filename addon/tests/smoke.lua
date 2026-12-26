@@ -5694,7 +5694,151 @@ Press("skip")
 FG.Guide:Advance()
 assert(char.guide.step == 4 and #rowsSince("step", mark) == 1, "a step marked by hand is not recorded")
 onQuest[9101] = nil
-print("collector steps ok")
+print("collector steps ok");
+(function()
+    local prepare = dofile("addon/tools/hybrid-prep.lua")
+    local function branch(id)
+        return {
+            name = "Test",
+            level = 31,
+            prep = {},
+            run = { { k = "dungeon", id = id, lvl = 31, t = "Enter" } },
+            finish = {},
+        }
+    end
+    local d, k = branch(16544), branch(491)
+    local h = {
+        race = 7,
+        class = 8,
+        faction = "Horde",
+        fromLevel = 28,
+        toLevel = 60,
+        time = 10,
+        branches = { d, k },
+        steps = { { k = "accept", q = 9999, lvl = 31, t = "Solo" } },
+    }
+    k.prep = {
+        { k = "accept", q = 1221, t = "Tubers", e = "npc", id = 3446, m = 1413, x = 62.37, y = 37.63, lvl = 30 },
+        { k = "objective", q = 1221, id = 5897, m = 1413, x = 62.33, y = 37.64, lvl = 30, n = "Manual", o = 3 },
+        { k = "objective", q = 1221, id = 5880, m = 1413, x = 62.32, y = 37.63, lvl = 30, n = "Crate", o = 2 },
+    }
+    local other = branch(16544)
+    prepare({ branches = { other }, faction = "Alliance" })
+    assert(#other.prep == 0)
+    prepare(h)
+    prepare(h)
+    local sequence = {}
+    for _, s in ipairs(d.prep) do
+        if s.k ~= "objective" then sequence[#sequence + 1] = s.k .. s.q end
+    end
+    assert(
+        table.concat(sequence, ",")
+            == "accept544,accept93680,turnin544,turnin93680,accept545,turnin545,accept92434,turnin92434,accept96984"
+    )
+    assert(#d.run == 2 and d.run[2].q == 96984 and d.run[2].external and #d.finish == 1 and d.finish[1].q == 96984)
+    local old, level, go = here, playerLevel, C_QuestLog.GetQuestObjectives
+    FG.Routes.errands = h
+    playerLevel = 31
+    here = { 1424, 0.616, 0.2085 }
+    useRoute("errands")
+    playerLevel = 34
+    assert(FG.Guide:OptionalPickup(544), "key after usual dungeon window")
+    playerLevel = 30
+    d.level = 36
+    assert(FG.Guide:OptionalPickup(544), "key before later planned run")
+    d.level = 31
+    onQuest[544] = true
+    playerLevel = 36
+    FG.Guide:DungeonHints()
+    assert(not char.guide.excursion and not FG.Guide:OptionalPickup(93680), "no late starter")
+    playerLevel = 30
+    SlashCmdList.FACTORUIDEDUNGEON("prep 1")
+    assert(char.guide.excursion)
+    here = { 1416, 0.1974, 0.8725 }
+    Click("Solo")
+    FG.Guide:DungeonHints()
+    assert(FG.Guide:Route() == h, "no automatic restart after manual prep")
+    here = { 1424, 0.616, 0.2085 }
+    FG.Guide:DungeonHints()
+    assert(char.guide.excursion and FG.Guide:Route().steps[char.guide.step].q == 93680)
+    assert(FG.Guide:WantsQuest(9999), "solo offer remains available")
+    here = { 1416, 0.1974, 0.8725 }
+    Click("Solo")
+    FG.Guide:DungeonHints()
+    assert(FG.Guide:Route() == h, "deferred even after crossing the zone boundary")
+    here = { 1424, 0.616, 0.2085 }
+    FG.Guide:DungeonHints()
+    assert(char.guide.excursion and not FG.Guide:OptionalPickup(545))
+    playerLevel = 36
+    assert(FG.Guide:OptionalPickup(93680), "continue a started chain after levelling")
+    local countLog = C_QuestLog.GetNumQuestLogEntries
+    C_QuestLog.GetNumQuestLogEntries = function() return 36 end
+    assert(not FG.Guide:OptionalPickup(93680), "reserve four slots in automatic prep")
+    C_QuestLog.GetNumQuestLogEntries = countLog
+    playerLevel = 31
+    onQuest[93680] = true
+    C_QuestLog.GetQuestObjectives = function(q) return { { text = "done", finished = true } } end
+    local complete = C_QuestLog.IsComplete
+    C_QuestLog.IsComplete = function(q) return onQuest[q] or false end
+    for _, q in ipairs({ 544, 93680, 545, 92434 }) do
+        onQuest[q] = true
+        FG.Guide:Advance()
+        local s = FG.Guide:Route().steps[char.guide.step]
+        assert(s.q == q and s.k == "turnin", "outdoor turn-in " .. q)
+        completed[q], onQuest[q] = true, nil
+        FG.Guide:Advance()
+    end
+    assert(FG.Guide:WantsQuest(96984))
+    onQuest[96984] = true
+    FG.Guide:Advance()
+    assert(FG.Guide:Route() == h and char.guide.step == 1, "no forced run")
+    for _, q in ipairs({ 544, 93680, 545, 92434, 96984 }) do
+        completed[q], onQuest[q] = nil, nil
+    end
+    C_QuestLog.IsComplete, C_QuestLog.GetQuestObjectives = complete, go
+    here = { 1413, 0.6237, 0.3763 }
+    onQuest[1221] = true
+    FG.Guide:DungeonHints()
+    assert(char.guide.excursion and #FG.Guide:Route().steps == 3 and FG.Guide:Route().steps[1].id == 5897)
+    Click("Solo")
+    FG.Guide:DungeonHints()
+    assert(FG.Guide:Route() == h, "manual deferral")
+    here = { 1456, 0.5, 0.5 }
+    FG.Guide:DungeonHints()
+    here = { 1413, 0.6237, 0.3763 }
+    local count, items = FG.ItemCount, {}
+    FG.ItemCount = function(id) return items[id] or 0 end
+    C_QuestLog.GetQuestObjectives = function()
+        return { { type = "item", text = "Blueleaf Tuber 0/6", finished = false } }
+    end
+    FG.Guide:DungeonHints()
+    for _, id in ipairs({ 5897, 5880, 6684 }) do
+        assert(FG.Guide:Route().steps[char.guide.step].id == id)
+        items[id] = 1
+        FG.Guide:Advance()
+    end
+    assert(FG.Guide:Route() == h and char.guide.step == 1, "gear ready without tubers")
+    FG.ItemCount, C_QuestLog.GetQuestObjectives = count, go
+    onQuest[1221] = nil
+    for _, b in ipairs(h.branches) do
+        table.insert(
+            b.prep,
+            { k = "turnin", q = 9921, e = "npc", m = 1413, x = 62.3, y = 37.5, lvl = 30, t = "Hand in prerequisite" }
+        )
+    end
+    onQuest[9921] = true
+    C_QuestLog.IsComplete = function(q) return q == 9921 end
+    FG.Guide:DungeonHints()
+    assert(char.guide.excursion and FG.Guide:Route().steps[1].q == 9921)
+    Click("Solo")
+    FG.Guide:DungeonHints()
+    assert(FG.Guide:Route() == h, "shared hand-in deferred for both branches")
+    C_QuestLog.IsComplete = complete
+    onQuest[9921] = nil
+    here, playerLevel = old, level
+    useRoute("step-test")
+    FG.Routes.errands = nil
+end)()
 
 do
     local run = SlashCmdList.FACTORUIDEDUNGEON
