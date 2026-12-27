@@ -44,3 +44,9 @@ Updated Horde hybrids use the prep steps already present in the dungeon export. 
 - Rogues take Sealed Azure Bag at Ravenholdt. In Azshara, visit Jediga's area to start the pickpocket, Xylem and fragment sequence before The Azure Key.
 - Check Gadgetzan and Camp Mojache after handing in the introductory quests. Click the wanted poster in Kargath. The Burning Steppes visit near Sha'ni offers a Flame Crest loop. Blackmaw Pouches allows a 145-second trigger near Ekkal. Manual pickups still require interaction.
 - Run dungeon outside Razorfen Downs or Maraudon offers the approach pickups first. Skip an unwanted pickup or enter the instance to continue with the quests in your log. Solo cancels the trip.
+
+### Light's Hope Chapel and Kargath
+
+Horde hybrids check your current level when you reach the givers. From 55, Light's Hope Chapel offers the remaining Stratholme pickups from Smokey LaRue, Betina Bigglezink, Duke Nicholas Zverenhoff and Leonid Barthalomew. From 57, check Shadowmage Vivian Lagrave in Kargath for The Darkstone Tablet. Normal level windows and automation settings apply to nearby suggestions.
+
+If you arrive too early, continue solo. Choose Run dungeon for Stratholme or Blackrock Spire when eligible to pick up missing quests before entering, even past the automatic window. Already accepted, completed or skipped quests are left out. A direct summon inside bypasses outdoor pickups.

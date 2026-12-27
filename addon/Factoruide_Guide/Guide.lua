@@ -1762,10 +1762,17 @@ function Guide:ReturnToSolo()
     if self:NearbyPickup() then return EndPickup(math.huge) end
     if not state or not state.excursion then return end
     local trip = state.excursion
+    local map = C_Map.GetBestMapForUnit("player")
+    -- Don't restart a dismissed approach as a nearby trip at the same hub.
+    if route.approach and route.approach.anchor then
+        deferred[route.approach.label] = map
+        for _, s in ipairs(route.steps) do
+            deferred[s.q] = map
+        end
+    end
     if route.approach and not route.steps[state.step] then
         return self:StartDungeonTrip(trip.number, "run", nil, true)
     end
-    local map = C_Map.GetBestMapForUnit("player")
     if trip.prepKey then
         deferred[trip.prepKey] = map
         if route.visit then
@@ -1932,8 +1939,11 @@ end
 
 -- Use a temporary trip just like a batch of outdoor dungeon prerequisites.
 -- A visit can contain follow-ups that unlock during the trip.
-local function VisitSteps(b, v, level)
-    if v.min and level < v.min or not InWindow(b, level) then return end
+local function VisitSteps(b, v, level, explicit)
+    -- On a requested run, missed hub pickups can still be useful beyond
+    -- the automatic window. LocalPrep always checks the live quest minimum.
+    if v.min and level < v.min then return end
+    if not (explicit and v.anchor) and not InWindow(b, level) then return end
     if v.after and not QuestLog.IsQuestFlaggedCompleted(v.after) then return end
     if v.requires and not QuestLog.IsOnQuest(v.requires) and not QuestLog.IsQuestFlaggedCompleted(v.requires) then
         return
@@ -2008,14 +2018,14 @@ function Guide:StartDungeonTrip(number, mode, batch, direct)
         if mode == "run" and not direct and not IsInInstance() then
             for _, v in ipairs(branch.visits or {}) do
                 if v.approach then
-                    steps = VisitSteps(branch, v, UnitLevel("player"))
+                    steps = VisitSteps(branch, v, UnitLevel("player"), true)
                     if steps then
                         if #steps > PickupRoom() then
                             FG:Print(
                                 "Automatic pickups leave four slots free. Make room or skip unwanted pickups before entering."
                             )
                         end
-                        approach = true
+                        approach = v
                         mode = "prep"
                         break
                     end
@@ -2093,8 +2103,7 @@ local function OutdoorPrep(branches, map, level)
         for _, v in ipairs(b.visits or {}) do
             local anchor = v.anchor and b.prep[v.anchor] or v
             if
-                not v.approach
-                and anchor.m == map
+                anchor.m == map
                 and not deferred[v.label]
                 and (PickupSeconds(anchor) or math.huge) <= (v.seconds or 120)
             then
