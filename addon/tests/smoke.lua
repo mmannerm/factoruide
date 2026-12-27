@@ -5780,6 +5780,55 @@ print("collector steps ok");
     assert(FG.Guide:Route().steps[1].t == "Pickpocket" and FG.Guide:WantsQuest(8236))
     Click("Solo")
     completed[2864], onQuest[8234] = nil, nil
+    -- The solo plan arrives early at both hubs. Leveling while still at the
+    -- giver should enable the pickup without a new map or a guide reload.
+    local chapel = branch(59, {
+        accept(5212, 1423, 71.66, 49.94),
+        accept(5214, 1423, 70.88, 48.43),
+        accept(5251, 1423, 71.63, 50.09),
+        accept(5243, 1423, 71.89, 48.29),
+    })
+    local spire = branch(57, { accept(4768, 1418, 2.9, 47.76) })
+    chapel.run[1].id, spire.run[1].id = 2017, 1583
+    h.branches[4], h.branches[5] = chapel, spire
+    prepare(h)
+    playerLevel, here = 54, { 1423, 0.717, 0.5 }
+    FG.Guide:DungeonHints()
+    assert(FG.Guide:Route() == h and not FG.Guide:NearbyPickup())
+    run("4")
+    assert(FG.Guide:Route().steps[1].k == "dungeon", "no underlevel approach")
+    Click("Solo")
+    playerLevel = 55
+    FG.Guide:DungeonHints()
+    assert(#FG.Guide:Route().steps == 4 and FG.Guide:WantsQuest(5212) and FG.Guide:WantsQuest(5243))
+    Click("Solo")
+    onQuest[5212], completed[5214], char.guide.skippedQuests[5243] = true, true, true
+    run("4")
+    assert(#FG.Guide:Route().steps == 1 and FG.Guide:WantsQuest(5251), "only missing chapel pickup")
+    onQuest[5251] = true
+    FG.Guide:Advance()
+    assert(FG.Guide:Route().steps[1].k == "dungeon")
+    Click("Solo")
+    onQuest[5212], completed[5214], char.guide.skippedQuests[5243], onQuest[5251] = nil, nil, nil, nil
+    playerLevel, here = 56, { 1418, 0.029, 0.4776 }
+    FG.Guide:DungeonHints()
+    assert(FG.Guide:Route() == h and not FG.Guide:NearbyPickup())
+    playerLevel = 57
+    run("5")
+    assert(FG.Guide:WantsQuest(4768))
+    Click("Solo")
+    FG.Guide:DungeonHints()
+    assert(FG.Guide:Route() == h and not FG.Guide:NearbyPickup(), "dismiss both paths for this visit")
+    here = { 1454, 0.5, 0.5 }
+    FG.Guide:DungeonHints()
+    here = { 1418, 0.029, 0.4776 }
+    FG.Guide:DungeonHints()
+    assert(FG.Guide:WantsQuest(4768))
+    Click("Solo")
+    playerLevel = 60
+    run("5")
+    assert(FG.Guide:WantsQuest(4768), "explicit run past the automatic level window")
+    Click("Solo")
     here, playerLevel = savedMap, savedLevel
     useRoute("step-test")
     FG.Routes.batches = nil

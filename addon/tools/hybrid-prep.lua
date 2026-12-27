@@ -273,6 +273,25 @@ local function visits(b, class)
         add("Ravenholdt", 8234, { 8234 }, { map = 1416 })
         add("Xylem", nil, { 8234, 8235, 8236 }, { map = 1447, m = 1447, x = 22.56, y = 51.42, requires = 8234 })
     end
+    -- A guide made mid-leveling can have only some of the chapel quests left.
+    -- Anchor on the first exported giver and reuse these rows on the approach.
+    local function hub(label, minimum, quests)
+        local rows = {}
+        for i, s in ipairs(b.prep) do
+            if s.k == "accept" and quests[s.q] then
+                s.min = math.max(s.min or 0, minimum)
+                rows[#rows + 1] = i
+            end
+        end
+        if #rows == 0 then return end
+        b.visits = b.visits or {}
+        b.visits[#b.visits + 1] = { label = label, anchor = rows[1], rows = rows, approach = true }
+    end
+    if b.run[1].id == 2017 then
+        hub("Light's Hope Chapel", 55, { [5212] = true, [5214] = true, [5243] = true, [5251] = true })
+    elseif b.run[1].id == 1583 then
+        hub("Darkstone Tablet", 57, { [4768] = true })
+    end
     add("Razorfen Downs", nil, { 6626 }, { approach = true })
     add("Maraudon", nil, { 7029, 7064, 7044 }, { approach = true })
 end
