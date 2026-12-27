@@ -477,3 +477,42 @@ fn anywhere_but_here_explains_how_to_spawn_the_veteran_at_pickup() {
     let lua = saved_dungeon_guide(&conn, &ov, &req, &out, &[92100]);
     assert!(lua.contains("kill a Forgotten Soldier"));
 }
+
+#[test]
+fn scarlet_diversions_loots_the_bulwark_crate_before_burning_the_tent() {
+    let conn = database_of("forever");
+    let (ov, mut req) = setup("shaman", 58, &[5096]);
+    for status in [None, Some(false), Some(true)] {
+        let log: Vec<_> = status
+            .map(|complete| json!({"id":5096,"complete":complete}))
+            .into_iter()
+            .collect();
+        req.start = Some(
+            serde_json::from_value(json!({
+                "level":58,"position":{"map":1420,"x":83.2,"y":69.1},"log":log
+            }))
+            .unwrap(),
+        );
+        let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+        let lua = saved_dungeon_guide(&conn, &ov, &req, &out, &[5096]);
+        let mut steps = out.route.steps.iter().filter(|s| s.quest == Some(5096));
+        if status.is_none() {
+            assert_eq!(steps.next().unwrap().kind, StepKind::Accept);
+            assert!(lua.contains("Box of Incendiaries"));
+        }
+        if status != Some(true) {
+            let bottle = steps.next().unwrap();
+            assert_eq!((bottle.kind, bottle.slot), (StepKind::Objective, Some(0)));
+            assert_eq!(bottle.target.as_ref().unwrap().id, 12814);
+            let at = bottle.map.as_ref().unwrap();
+            assert_eq!(at.ui_map, 1420);
+            assert!((at.x - 83.17).abs() < 0.1 && (at.y - 69.09).abs() < 0.1);
+            let tent = steps.next().unwrap();
+            assert_eq!((tent.kind, tent.slot), (StepKind::Objective, Some(1)));
+            assert_eq!(tent.map.as_ref().unwrap().ui_map, 1422);
+            assert!(lua.contains("plant the Scourge banner"));
+        }
+        assert_eq!(steps.next().unwrap().kind, StepKind::TurnIn);
+        assert!(steps.next().is_none());
+    }
+}

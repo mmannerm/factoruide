@@ -455,3 +455,10 @@ objectives = [{ type = "trigger", text = "Use Winna's Kitten Carrier beside the 
 [[quest]]
 id = 92100
 pickup_text = "If the Veteran of the Third War is absent, kill a Forgotten Soldier near 20, 58 in Mount Hyjal. The Veteran can appear after the kill. Talk to him to accept Anywhere But Here."
+
+# Scarlet Diversions consumes a separate item from the crate beside Derrington.
+# https://azeroth.wiki/forever/map/tirisfal-glades/box-of-incendiaries
+[[quest]]
+id = 5096
+pickup_text = "Accept Scarlet Diversions from High Executor Derrington. Loot Flame in a Bottle from the Box of Incendiaries beside him before leaving the Bulwark."
+events = [{ objective = 1, after_sources = true, text = "Use Flame in a Bottle to burn the command tent, then plant the Scourge banner in the camp." }]
