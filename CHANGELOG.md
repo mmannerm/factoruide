@@ -51,6 +51,7 @@ An addon change also goes, in the same words, under Unreleased in that addon's o
 
 ### Addon
 
+- No more blocked-action errors when Ctrl is pressed during a fight.
 - Broken Alliances tracks each dragon drop and remembers spent runestones.
 - Reputation grinds advance at the required standing and show a question mark when it is unknown.
 - Profiles check Timbermaw Hold standing directly when the reputation panel omits it.

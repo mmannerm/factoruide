@@ -6,6 +6,7 @@ under Unreleased; `scripts/release.sh` gives them the release's version.
 
 ## Unreleased
 
+- No more blocked-action errors when Ctrl is pressed during a fight.
 - Broken Alliances tracks each dragon drop and remembers spent runestones.
 - Reputation grinds advance at the required standing and show a question mark when it is unknown.
 
