@@ -7,6 +7,8 @@ use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+const ITEM_FLAG_MULTI_DROP: i64 = 0x0800;
+
 /// Each entity's spawns: zone, map percent coordinates and height when known (`Pos::z`).
 /// The points of a path a patrolling NPC walks: zone and percent coordinates.
 type PathPoints = Vec<(i64, f64, f64)>;
@@ -152,7 +154,6 @@ impl Entities {
             object.insert(id, v);
         }
         let mut item = HashMap::new();
-        const ITEM_FLAG_MULTI_DROP: i64 = 0x0800;
         let mut party_loot = HashMap::new();
         let mut stmt = conn.prepare("SELECT id, coalesce(name, ''), flags FROM m_item")?;
         for row in stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, Option<i64>>(2)?)))? {

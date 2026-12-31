@@ -103,7 +103,7 @@ impl QuestBuilder<'_> {
             pre_held: self.pre_held(r),
             breadcrumb_for: r.breadcrumb_for.filter(|b| *b > 0),
             mailboxes: givers.mailboxes,
-            start_kills: givers.start_work.0,
+            start_kills: givers.start_work.0 * givers.start_copies,
             start_mob_level: givers.start_work.1,
             start_uses: givers.start_work.2,
             auction_start: givers.auction_start,

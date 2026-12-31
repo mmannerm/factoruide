@@ -61,6 +61,7 @@ impl Objective {
             text,
             kills: 0.0,
             low_drop_kills: 0.0,
+            loot_copies: 1.0,
             mob_level: 0.0,
             uses: 0.0,
             extra,

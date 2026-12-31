@@ -44,7 +44,7 @@ struct ItemPlaces {
 
 impl QuestBuilder<'_> {
     /// Copies of a mob drop the party needs per unit of the displayed quest count.
-    pub(super) fn loot_copies(&self, r: &QuestRow, item: i64) -> f64 {
+    pub(super) fn loot_copies(&self, r: &QuestRow, item: i64, starter: bool) -> f64 {
         if self.params.group_size == 1
             || self
                 .sources
@@ -59,10 +59,11 @@ impl QuestBuilder<'_> {
         let mut needed = self.quest_members(r, self.skill(r));
         let exclusive = self.links(r.id, LinkKind::Exclusive);
         for (i, start) in self.starts.iter().enumerate() {
-            if start
-                .completed
-                .iter()
-                .any(|q| q.0 == r.id || Some(q.0) == r.breadcrumb_for || exclusive.contains(&q.0))
+            if (starter && start.log.iter().any(|q| q.id.0 == r.id))
+                || start
+                    .completed
+                    .iter()
+                    .any(|q| q.0 == r.id || Some(q.0) == r.breadcrumb_for || exclusive.contains(&q.0))
             {
                 needed &= !(1 << i);
             }
@@ -171,7 +172,8 @@ impl QuestBuilder<'_> {
                 ..Objective::plain(at(pos, zone), action, 0.0)
             }));
         }
-        let needed = count * self.loot_copies(quest.row, target);
+        let copies = self.loot_copies(quest.row, target, false);
+        let needed = count * copies;
         let places = self.item_places(quest, target, needed);
         if buy && places.vendors.is_empty() {
             return Err("quest purchase vendor unavailable");
@@ -263,7 +265,7 @@ impl QuestBuilder<'_> {
                 return Err("quest item drop rate under the minimum");
             }
             let farm =
-                |pos: Pos, zone: i64| self.farm(quest, needed, &places.mob_ids, count, at(pos, zone), text.clone());
+                |pos: Pos, zone: i64| self.farm(quest, copies, &places.mob_ids, count, at(pos, zone), text.clone());
             let first = farm(pos, zone);
             // Every mob dropping it gives progress when killed, wherever (for another quest).
             let credit: Vec<(i64, f64)> = (places.sources.iter())
@@ -322,6 +324,7 @@ impl QuestBuilder<'_> {
             // Unknown source: mobs of the quest level around the quest giver.
             Objective {
                 kills: needed / self.params.default_drop_chance,
+                loot_copies: copies,
                 mob_level: quest.level as f64,
                 count,
                 ..Objective::plain(at(quest.anchor, quest.zone), text, 0.0)
@@ -555,11 +558,11 @@ impl QuestBuilder<'_> {
         }
     }
 
-    /// Farm the mobs around the chosen spot. The group needs `needed` drops, each player sees `count`.
+    /// Farm the mobs around the chosen spot. The group farms `copies` sets of `count` drops.
     fn farm(
         &self,
         quest: &QuestContext<'_>,
-        needed: f64,
+        copies: f64,
         mob_ids: &[i64],
         count: f64,
         loc: Loc,
@@ -603,9 +606,10 @@ impl QuestBuilder<'_> {
                 .collect();
             Spots::new(&points, &pos)
         };
-        let kills = needed / chance;
+        let kills = count * copies / chance;
         Objective {
             kills,
+            loot_copies: copies,
             low_drop_kills: kills * (1.0 - chance),
             mob_level,
             elite: here.iter().all(|id| entities.is_elite(*id)),
@@ -933,7 +937,7 @@ drops = [{npc=990102,chance=0.5}]
 [[item]]
 id = 990106
 start_quest = 990110
-drops = [{npc=990102,chance=1.0}]
+drops = [{npc=990102,chance=0.8}]
 [[quest]]
 id = 990107
 level = 24
@@ -955,10 +959,17 @@ giver = 990101
 objectives = [{item=990103,amount=5}]
 [[quest]]
 id = 990110
+min_level = 1
 level = 24
 zone = 40
 starts = [{item=990106}]
 ends = [{npc=990101}]
+[[quest]]
+id = 990111
+level = 22
+zone = 40
+giver = 990101
+objectives = [{item=990103,amount=1}]
 "#,
             )
             .open();
@@ -974,7 +985,7 @@ ends = [{npc=990101}]
         )
         .unwrap();
         for shared in [true, false] {
-            let request = serde_json::from_value(serde_json::json!({
+            let mut request: job::PlanRequest = serde_json::from_value(serde_json::json!({
                 "race":"human","class":"warrior","from_level":23,"to_level":30,
                 "start":{"name":"A","race":1,"class":"WARRIOR","level":23,"faction":"Alliance"},
                 "mates":[{"name":"B","race":1,"class":"PRIEST","level":23,"faction":"Alliance","completed":[990109]}],
@@ -995,7 +1006,26 @@ ends = [{npc=990101}]
             assert_eq!(item(990102).kills, 6.0, "direct kill credit");
             assert_eq!(quest(990108).objectives[0].kills, 10.0, "warrior only");
             assert_eq!(quest(990109).objectives[0].kills, 10.0, "mate already turned in");
-            assert_eq!(quest(990110).start_kills, 2.0, "one starter per player");
+            assert_eq!(quest(990110).start_kills, 2.5, "one starter per player");
+            let combat = crate::plan::Combat {
+                params: &p.params,
+                dungeons: &p.model.dungeons,
+            };
+            let lone = quest(990111);
+            assert_eq!(lone.objectives[0].kills, 4.0);
+            assert_eq!(
+                combat.need(lone, &lone.objectives[0]),
+                23.0,
+                "two copies of a lone mob's drop"
+            );
+            request.mates[0].log = serde_json::from_value(serde_json::json!([{"id":990110,"complete":true}])).unwrap();
+            let held = job::prepare(&conn, &overrides, &request, &|_| {}).unwrap();
+            assert_eq!(held.model.quests[held.model.index[&990110]].start_kills, 1.25);
+            request.mates.clear();
+            let solo = job::prepare(&conn, &overrides, &request, &|_| {}).unwrap();
+            let starter = &solo.model.quests[solo.model.index[&990110]];
+            assert_eq!(starter.start_kills, 1.25);
+            assert_eq!(quest(990110).min_level, starter.min_level, "same lone target");
         }
     }
 
