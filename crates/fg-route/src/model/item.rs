@@ -172,7 +172,13 @@ impl QuestBuilder<'_> {
                 ..Objective::plain(at(pos, zone), action, 0.0)
             }));
         }
-        let copies = self.loot_copies(quest.row, target, false);
+        // With a single ingredient and no source for the finished item, the ingredient is
+        // what drops (Two Halves Become One). Mixed recipes still have one aggregate objective.
+        let loot = match quest.parts.as_slice() {
+            [part] if !self.sources.item_origins.contains_key(&target) => *part,
+            _ => target,
+        };
+        let copies = self.loot_copies(quest.row, loot, false);
         let needed = count * copies;
         let places = self.item_places(quest, target, needed);
         if buy && places.vendors.is_empty() {
@@ -970,6 +976,16 @@ level = 22
 zone = 40
 giver = 990101
 objectives = [{item=990103,amount=1}]
+[[item]]
+id = 990112
+class = 12
+[[quest]]
+id = 990113
+level = 24
+zone = 40
+giver = 990101
+extra = '{"required_source_items":[990104]}'
+objectives = [{item=990112,amount=1}]
 "#,
             )
             .open();
@@ -989,7 +1005,7 @@ objectives = [{item=990103,amount=1}]
                 "race":"human","class":"warrior","from_level":23,"to_level":30,
                 "start":{"name":"A","race":1,"class":"WARRIOR","level":23,"faction":"Alliance"},
                 "mates":[{"name":"B","race":1,"class":"PRIEST","level":23,"faction":"Alliance","completed":[990109]}],
-                "params":{"edition":"forever","all_class_quests":false,"dungeons":false,"group_shared_drops":shared}
+                "params":{"edition":"forever","all_class_quests":false,"dungeons":false,"default_drop_chance":0.5,"group_shared_drops":shared}
             }))
             .unwrap();
             let p = job::prepare(&conn, &overrides, &request, &|_| {}).unwrap();
@@ -1007,6 +1023,9 @@ objectives = [{item=990103,amount=1}]
             assert_eq!(quest(990108).objectives[0].kills, 10.0, "warrior only");
             assert_eq!(quest(990109).objectives[0].kills, 10.0, "mate already turned in");
             assert_eq!(quest(990110).start_kills, 2.5, "one starter per player");
+            let assembled = &quest(990113).objectives[0];
+            assert_eq!(assembled.loc.id, 990112);
+            assert_eq!(assembled.kills, 2.0, "one shared ingredient at the default rate");
             let combat = crate::plan::Combat {
                 params: &p.params,
                 dungeons: &p.model.dungeons,

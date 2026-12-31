@@ -85,6 +85,8 @@ zones to do, the level to reach before moving on from each, and where the XP is.
   each eligible player who still needs the quest. For example, five items at a 50% drop rate
   take about ten kills with party loot or twenty kills for two individual collections.
   When item flags are missing, the planner uses the guide's `group_shared_drops` setting.
+  For assembled items with no direct source, a single ingredient supplies the loot flag.
+  Multiple ingredients still use one estimate based on the finished item.
   Direct kill credit stays shared. Regenerate an existing guide to optimize with these costs.
 - **Your language**: the app and the guide in 10 languages. A guide is computed once and shown in
   the app's language; the addon writes it in the language you choose in its options.
