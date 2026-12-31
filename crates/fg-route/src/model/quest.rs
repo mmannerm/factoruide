@@ -8,6 +8,15 @@ use super::sources::{LinkKind, ObjectiveKind, QuestRow, SourceKind};
 use super::types::{CompletionWindow, EntityKind, Objective, Quest};
 
 impl QuestBuilder<'_> {
+    pub(super) fn quest_members(&self, r: &QuestRow, skill: QuestSkill) -> u8 {
+        // A profession quest is for those leveling the profession.
+        self.profile.members_of(r.races, r.classes)
+            & skill
+                .flatten()
+                .and_then(|(p, _)| self.profile.profession_goals().get(p).map(|(_, m)| *m))
+                .unwrap_or(u8::MAX)
+    }
+
     pub(super) fn assemble(
         &self,
         r: &QuestRow,
@@ -141,12 +150,7 @@ impl QuestBuilder<'_> {
             reputation_below: self.reputation_ceiling(r.id),
             required_reputation: standing.filter(|_| !r.rep_at_turn_in),
             turn_in_reputation: standing.filter(|_| r.rep_at_turn_in),
-            // A profession quest is for those leveling the profession.
-            members: self.profile.members_of(r.races, r.classes)
-                & skill
-                    .flatten()
-                    .and_then(|(p, _)| self.profile.profession_goals().get(p).map(|(_, m)| *m))
-                    .unwrap_or(u8::MAX),
+            members: self.quest_members(r, skill),
         }
     }
 

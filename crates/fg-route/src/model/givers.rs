@@ -379,7 +379,7 @@ impl QuestBuilder<'_> {
     }
 
     /// Where the item starting quest `quest` is got: objects first, then the mob dropping it
-    /// best (unknown rate: see `assumed_start_chance`; looting it costs 1 / chance kills).
+    /// best (unknown rate: see `assumed_start_chance`; each copy costs 1 / chance kills).
     fn item_start(&self, r: &QuestRow, item: i64) -> ItemStart {
         let quest = r.id;
         let (entities, world, params) = (&self.sources.entities, self.world, self.params);
@@ -471,7 +471,7 @@ impl QuestBuilder<'_> {
             return match best_cluster(&points, Some(&start.pos)) {
                 Some((pos, zone, _)) => ItemStart::Looted {
                     at: looted(pos, zone),
-                    work: (1.0 / chance, entities.npc_level(npc), 0.0),
+                    work: (self.loot_copies(r, item) / chance, entities.npc_level(npc), 0.0),
                     mob: Some((npc, entities.name(EntityKind::Npc, npc))),
                     spots: Spots::new(&points, &pos),
                     dungeon: None,

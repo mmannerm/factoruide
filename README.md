@@ -80,7 +80,12 @@ zones to do, the level to reach before moving on from each, and where the XP is.
   walking to save gold, finishing a zone before leaving, staying on one continent, elite quests
   solo or in a group, how crowded the server is (escorts, events and small spots fought over).
 - **Your group**: level in a duo or a group with other classes: faster fights, shared XP with the
-  group bonus, quest items for everyone, each class's quests and trainers.
+  group bonus, each class's quests and trainers. For mob drops, the planner reads the item's
+  party-loot flag. A shared drop counts once for the group. Individual loot needs a copy for
+  each eligible player who still needs the quest. For example, five items at a 50% drop rate
+  take about ten kills with party loot or twenty kills for two individual collections.
+  When item flags are missing, the planner uses the guide's `group_shared_drops` setting.
+  Direct kill credit stays shared. Regenerate an existing guide to optimize with these costs.
 - **Your language**: the app and the guide in 10 languages. A guide is computed once and shown in
   the app's language; the addon writes it in the language you choose in its options.
 
