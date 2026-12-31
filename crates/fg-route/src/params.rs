@@ -404,7 +404,7 @@ pub struct Params {
     pub group_size: i64,
     /// Damage each extra group member adds, as a share of one player's.
     pub group_kill_speed: f64,
-    /// Quest items drop for every group member (else each one loots their own).
+    /// Assume party loot for mob drops with unknown item flags. Known flags take precedence.
     pub group_shared_drops: bool,
     /// Levels a group's players may be apart freely: the guide gets them within it first.
     pub group_sync_window: f64,

@@ -11,7 +11,8 @@ pub(super) struct Givers {
     pub(super) mailboxes: Vec<Loc>,
     pub(super) log_only: bool,
     pub(super) ends: Vec<Loc>,
-    /// Work to get the item that starts the quest: kills, at mob level, object uses.
+    pub(super) start_copies: f64,
+    /// Work per starter copy: kills, mob level, object uses.
     pub(super) start_work: (f64, f64, f64),
     /// The mob dropping that item (ID, name), when it is looted from one, and its spawns.
     pub(super) start_mob: Option<(i64, String)>,
@@ -86,6 +87,7 @@ impl QuestBuilder<'_> {
             mailboxes: Vec::new(),
             log_only: false,
             ends: Vec::new(),
+            start_copies: 1.0,
             start_work: (0.0, 0.0, 0.0),
             start_mob: None,
             start_spots: None,
@@ -137,6 +139,7 @@ impl QuestBuilder<'_> {
         {
             givers.starts.push(at);
             givers.start_work = work;
+            givers.start_copies = self.loot_copies(r, item, true);
             givers.held = Some(item);
         }
         let inside_npc = self
@@ -187,6 +190,7 @@ impl QuestBuilder<'_> {
                 } => {
                     givers.starts.push(at);
                     givers.start_work = work;
+                    givers.start_copies = self.loot_copies(r, *id, true);
                     givers.start_dungeon = dungeon;
                     givers.start_mob = mob;
                     givers.start_spots = spots;
@@ -379,7 +383,7 @@ impl QuestBuilder<'_> {
     }
 
     /// Where the item starting quest `quest` is got: objects first, then the mob dropping it
-    /// best (unknown rate: see `assumed_start_chance`; looting it costs 1 / chance kills).
+    /// best (unknown rate: see `assumed_start_chance`; each copy costs 1 / chance kills).
     fn item_start(&self, r: &QuestRow, item: i64) -> ItemStart {
         let quest = r.id;
         let (entities, world, params) = (&self.sources.entities, self.world, self.params);

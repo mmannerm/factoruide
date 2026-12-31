@@ -7,6 +7,8 @@ use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+const ITEM_FLAG_MULTI_DROP: i64 = 0x0800;
+
 /// Each entity's spawns: zone, map percent coordinates and height when known (`Pos::z`).
 /// The points of a path a patrolling NPC walks: zone and percent coordinates.
 type PathPoints = Vec<(i64, f64, f64)>;
@@ -17,6 +19,8 @@ pub(super) struct Entities {
     pub(super) npc: Arc<HashMap<i64, (String, i64, i64, i64)>>, // name, min level, max level, rank
     pub(super) object: Arc<HashMap<i64, String>>,
     pub(super) item: Arc<HashMap<i64, String>>,
+    /// Absent if the database has no flags for the item. Zero flags are known individual loot.
+    pub(super) party_loot: Arc<HashMap<i64, bool>>,
     pub(super) spawns: Spawns,
     /// NPCs that only talk to the other faction.
     pub(super) hostile: Arc<HashSet<i64>>,
@@ -57,6 +61,7 @@ impl Entities {
             paths: Arc::clone(&read.paths),
             vendor_stock: Arc::clone(&read.vendor_stock),
             auctioneers: Arc::clone(&read.auctioneers),
+            party_loot: Arc::clone(&read.party_loot),
             not_sold: Arc::clone(&read.not_sold),
         })
     }
@@ -149,9 +154,13 @@ impl Entities {
             object.insert(id, v);
         }
         let mut item = HashMap::new();
-        let mut stmt = conn.prepare("SELECT id, coalesce(name, '') FROM m_item")?;
-        for row in stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))? {
-            let (id, v) = row?;
+        let mut party_loot = HashMap::new();
+        let mut stmt = conn.prepare("SELECT id, coalesce(name, ''), flags FROM m_item")?;
+        for row in stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, Option<i64>>(2)?)))? {
+            let (id, v, flags) = row?;
+            if let Some(flags) = flags {
+                party_loot.insert(id, flags & ITEM_FLAG_MULTI_DROP != 0);
+            }
             item.insert(id, v);
         }
         let mut not_sold = HashSet::new();
@@ -240,6 +249,7 @@ impl Entities {
             paths: Arc::new(paths),
             vendor_stock: Arc::new(vendor_stock),
             auctioneers: Arc::new(auctioneers),
+            party_loot: Arc::new(party_loot),
             not_sold: Arc::new(not_sold),
         })
     }

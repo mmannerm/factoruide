@@ -47,7 +47,7 @@ impl Combat<'_> {
         let mut need = q.level as f64;
         if o.kills > 0.0 {
             let mut mob = o.mob_level
-                + if o.kills <= 2.0 {
+                + if o.kills <= 2.0 * o.loot_copies {
                     -1.0
                 } else {
                     self.params.pack_extra() + self.params.pull_levels * (o.pack - 1.0).max(0.0)

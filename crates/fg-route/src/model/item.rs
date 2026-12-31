@@ -4,7 +4,7 @@
 use super::builder::{QuestBuilder, Skip};
 use super::entities::{alternatives, best_cluster};
 use super::objectives::QuestContext;
-use super::sources::{LinkKind, SourceKind, count_for};
+use super::sources::{LinkKind, QuestRow, SourceKind, count_for};
 use super::types::{EntityKind, Loc, Objective, Spots};
 use crate::world::Pos;
 
@@ -43,6 +43,34 @@ struct ItemPlaces {
 }
 
 impl QuestBuilder<'_> {
+    /// Copies of a mob drop the party needs per unit of the displayed quest count.
+    pub(super) fn loot_copies(&self, r: &QuestRow, item: i64, starter: bool) -> f64 {
+        if self.params.group_size == 1
+            || self
+                .sources
+                .entities
+                .party_loot
+                .get(&item)
+                .copied()
+                .unwrap_or(self.params.group_shared_drops)
+        {
+            return 1.0;
+        }
+        let mut needed = self.quest_members(r, self.skill(r));
+        let exclusive = self.links(r.id, LinkKind::Exclusive);
+        for (i, start) in self.starts.iter().enumerate() {
+            if (starter && start.log.iter().any(|q| q.id.0 == r.id))
+                || start
+                    .completed
+                    .iter()
+                    .any(|q| q.0 == r.id || Some(q.0) == r.breadcrumb_for || exclusive.contains(&q.0))
+            {
+                needed &= !(1 << i);
+            }
+        }
+        f64::from(needed.count_ones().max(1))
+    }
+
     pub(super) fn get_item(
         &self,
         quest: &QuestContext<'_>,
@@ -144,7 +172,15 @@ impl QuestBuilder<'_> {
                 ..Objective::plain(at(pos, zone), action, 0.0)
             }));
         }
-        let places = self.item_places(quest, target, count);
+        // With a single ingredient and no source for the finished item, the ingredient is
+        // what drops (Two Halves Become One). Mixed recipes still have one aggregate objective.
+        let loot = match quest.parts.as_slice() {
+            [part] if !self.sources.item_origins.contains_key(&target) => *part,
+            _ => target,
+        };
+        let copies = self.loot_copies(quest.row, loot, false);
+        let needed = count * copies;
+        let places = self.item_places(quest, target, needed);
         if buy && places.vendors.is_empty() {
             return Err("quest purchase vendor unavailable");
         }
@@ -235,7 +271,7 @@ impl QuestBuilder<'_> {
                 return Err("quest item drop rate under the minimum");
             }
             let farm =
-                |pos: Pos, zone: i64| self.farm(quest, target, &places.mob_ids, count, at(pos, zone), text.clone());
+                |pos: Pos, zone: i64| self.farm(quest, copies, &places.mob_ids, count, at(pos, zone), text.clone());
             let first = farm(pos, zone);
             // Every mob dropping it gives progress when killed, wherever (for another quest).
             let credit: Vec<(i64, f64)> = (places.sources.iter())
@@ -248,7 +284,7 @@ impl QuestBuilder<'_> {
                 .map(|(_, id)| {
                     let chance = (self.sources.drop_chance.get(&(target, *id)).copied())
                         .unwrap_or(self.params.default_drop_chance);
-                    (*id, chance / (count * self.per_player).max(1.0))
+                    (*id, chance / needed.max(1.0))
                 })
                 .collect();
             let first = Objective { credit, ..first };
@@ -293,7 +329,8 @@ impl QuestBuilder<'_> {
         } else if target != UNSTABLE_MOTE && self.params.approx_sources && !self.sources.tokens.contains(&target) {
             // Unknown source: mobs of the quest level around the quest giver.
             Objective {
-                kills: count / self.params.default_drop_chance * self.per_player,
+                kills: needed / self.params.default_drop_chance,
+                loot_copies: copies,
                 mob_level: quest.level as f64,
                 count,
                 ..Objective::plain(at(quest.anchor, quest.zone), text, 0.0)
@@ -456,7 +493,7 @@ impl QuestBuilder<'_> {
             } else {
                 params.default_drop_chance
             };
-            if count / chance * self.per_player <= params.solo_elite_kills {
+            if count / chance <= params.solo_elite_kills {
                 mob_ids = elites;
             }
         }
@@ -527,11 +564,11 @@ impl QuestBuilder<'_> {
         }
     }
 
-    /// Farm the mobs found around the chosen spot: their level and mean drop rate.
+    /// Farm the mobs around the chosen spot. The group farms `copies` sets of `count` drops.
     fn farm(
         &self,
         quest: &QuestContext<'_>,
-        target: i64,
+        copies: f64,
         mob_ids: &[i64],
         count: f64,
         loc: Loc,
@@ -558,7 +595,7 @@ impl QuestBuilder<'_> {
         };
         let chances: Vec<f64> = here
             .iter()
-            .filter_map(|id| self.sources.drop_chance.get(&(target, *id)).copied())
+            .filter_map(|id| self.sources.drop_chance.get(&(loc.id, *id)).copied())
             .collect();
         let chance = if chances.is_empty() {
             self.params.default_drop_chance
@@ -575,9 +612,10 @@ impl QuestBuilder<'_> {
                 .collect();
             Spots::new(&points, &pos)
         };
-        let kills = count / chance * self.per_player;
+        let kills = count * copies / chance;
         Objective {
             kills,
+            loot_copies: copies,
             low_drop_kills: kills * (1.0 - chance),
             mob_level,
             elite: here.iter().all(|id| entities.is_elite(*id)),
@@ -874,6 +912,140 @@ values = { area = 1581, name = "The Deadmines", entrance_zone = 40, entrance_x =
         assert_eq!(objective.mobs, vec![(990002, "Outdoor dropper".into())]);
         assert_eq!(objective.uses, 0.0);
         assert_eq!(objective.low_drop_kills, 18.0, "three kills in four drop nothing");
+    }
+
+    #[test]
+    fn party_loot_and_individual_drops_in_the_same_camp() {
+        let conn = Fixture::new(Edition::Forever)
+            .toml(
+                r#"
+[[npc]]
+id = 990101
+npc_flags = 2
+friendly_to = "AH"
+at = [{zone=40,x=56.0,y=47.0}]
+[[npc]]
+id = 990102
+level = 24
+at = [{zone=40,x=42.0,y=72.0}]
+[[item]]
+id = 990103
+class = 12
+drops = [{npc=990102,chance=0.5}]
+[[item]]
+id = 990104
+class = 12
+drops = [{npc=990102,chance=0.5}]
+[[item]]
+id = 990105
+class = 12
+drops = [{npc=990102,chance=0.5}]
+[[item]]
+id = 990106
+start_quest = 990110
+drops = [{npc=990102,chance=0.8}]
+[[quest]]
+id = 990107
+level = 24
+zone = 40
+giver = 990101
+objectives = [{item=990103,amount=5},{item=990104,amount=5},{item=990105,amount=5},{creature=990102,amount=6}]
+[[quest]]
+id = 990108
+level = 24
+classes_mask = 1
+zone = 40
+giver = 990101
+objectives = [{item=990103,amount=5}]
+[[quest]]
+id = 990109
+level = 24
+zone = 40
+giver = 990101
+objectives = [{item=990103,amount=5}]
+[[quest]]
+id = 990110
+min_level = 1
+level = 24
+zone = 40
+starts = [{item=990106}]
+ends = [{npc=990101}]
+[[quest]]
+id = 990111
+level = 22
+zone = 40
+giver = 990101
+objectives = [{item=990103,amount=1}]
+[[item]]
+id = 990112
+class = 12
+[[quest]]
+id = 990113
+level = 24
+zone = 40
+giver = 990101
+extra = '{"required_source_items":[990104]}'
+objectives = [{item=990112,amount=1}]
+"#,
+            )
+            .open();
+        conn.execute_batch(
+            "UPDATE m_item SET flags=2049 WHERE id=990104;
+             UPDATE m_item SET flags=NULL WHERE id=990105;
+             UPDATE m_item SET flags=0 WHERE id=990106;",
+        )
+        .unwrap();
+        let overrides = job::Overrides::load_edition(
+            &std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../overrides"),
+            Edition::Forever,
+        )
+        .unwrap();
+        for shared in [true, false] {
+            let mut request: job::PlanRequest = serde_json::from_value(serde_json::json!({
+                "race":"human","class":"warrior","from_level":23,"to_level":30,
+                "start":{"name":"A","race":1,"class":"WARRIOR","level":23,"faction":"Alliance"},
+                "mates":[{"name":"B","race":1,"class":"PRIEST","level":23,"faction":"Alliance","completed":[990109]}],
+                "params":{"edition":"forever","all_class_quests":false,"dungeons":false,"default_drop_chance":0.5,"group_shared_drops":shared}
+            }))
+            .unwrap();
+            let p = job::prepare(&conn, &overrides, &request, &|_| {}).unwrap();
+            let quest = |id: i64| &p.model.quests[p.model.index[&id]];
+            let objectives = &quest(990107).objectives;
+            let item = |id| objectives.iter().find(|o| o.loc.id == id).unwrap();
+            let each = item(990103);
+            assert_eq!((each.count, each.kills, each.low_drop_kills), (5.0, 20.0, 10.0));
+            assert_eq!(each.credit, [(990102, 0.05)]);
+            let party = item(990104);
+            assert_eq!((party.count, party.kills, party.low_drop_kills), (5.0, 10.0, 5.0));
+            assert_eq!(party.credit, [(990102, 0.1)]);
+            assert_eq!(item(990105).kills, if shared { 10.0 } else { 20.0 });
+            assert_eq!(item(990102).kills, 6.0, "direct kill credit");
+            assert_eq!(quest(990108).objectives[0].kills, 10.0, "warrior only");
+            assert_eq!(quest(990109).objectives[0].kills, 10.0, "mate already turned in");
+            assert_eq!(quest(990110).start_kills, 2.5, "one starter per player");
+            let assembled = &quest(990113).objectives[0];
+            assert_eq!(assembled.loc.id, 990112);
+            assert_eq!(assembled.kills, 2.0, "one shared ingredient at the default rate");
+            let combat = crate::plan::Combat {
+                params: &p.params,
+                dungeons: &p.model.dungeons,
+            };
+            let lone = quest(990111);
+            assert_eq!(lone.objectives[0].kills, 4.0);
+            assert_eq!(
+                combat.need(lone, &lone.objectives[0]),
+                23.0,
+                "two copies of a lone mob's drop"
+            );
+            request.mates[0].log = serde_json::from_value(serde_json::json!([{"id":990110,"complete":true}])).unwrap();
+            let held = job::prepare(&conn, &overrides, &request, &|_| {}).unwrap();
+            assert_eq!(held.model.quests[held.model.index[&990110]].start_kills, 1.25);
+            request.mates.clear();
+            let solo = job::prepare(&conn, &overrides, &request, &|_| {}).unwrap();
+            let starter = &solo.model.quests[solo.model.index[&990110]];
+            assert_eq!(starter.start_kills, 1.25);
+            assert_eq!(quest(990110).min_level, starter.min_level, "same lone target");
+        }
     }
 
     /// Two kinds of ghouls dropping a rib one time in ten, side by side: 24-25 and 26-27.
