@@ -462,3 +462,8 @@ pickup_text = "If the Veteran of the Third War is absent, kill a Forgotten Soldi
 id = 5096
 pickup_text = "Accept Scarlet Diversions from High Executor Derrington. Loot Flame in a Bottle from the Box of Incendiaries beside him before leaving the Bulwark."
 events = [{ objective = 1, after_sources = true, text = "Use Flame in a Bottle to burn the command tent, then plant the Scourge banner in the camp." }]
+
+# Mirror the Secure the Mountain correction until the bundled database is rebuilt.
+[[quest]]
+id = 98319
+objectives = [{ type = "trigger", text = "Find Mountaineer Cornelius in the Grizzled Den", at = { zone = 1, x = 42.96, y = 49.49 }, seconds = 0.0 }]
