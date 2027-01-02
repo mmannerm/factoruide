@@ -323,10 +323,10 @@ id = 92532 # The Warrior's Path
 races_mask = 12884901888
 
 [[quest]]
-# Secure the Mountain (Dun Morogh): Mountaineer Cornelius is found in the Grizzled Den, an object
-# (460004, its trigger 42.9, 49.6 there too); the step said "Use Mountaineer Cornelius".
+# Secure the Mountain: observed objective credit near Cornelius (NPC 278166).
+# Object 460004 is the Gatehouse Door in Stormwind.
 id = 98319
-objectives = [{ type = "object", id = 460004, text = "Find Mountaineer Cornelius in the Grizzled Den" }]
+objectives = [{ type = "trigger", text = "Find Mountaineer Cornelius in the Grizzled Den", at = { zone = 1, x = 42.96, y = 49.49 } }]
 
 # Quests whose chain was lost (fg audit broken-chains, 2026-10-17). Places from the quests' tooltip
 # maps (zone = AreaTable ID) and the client's QuestPOI.

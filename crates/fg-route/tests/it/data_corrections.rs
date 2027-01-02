@@ -1680,3 +1680,38 @@ fn forever_chillwind_contacts_are_alliance_only() {
         assert!(!places.iter().any(|p| p.npc == 10857 && p.factions.contains('H')));
     }
 }
+
+#[test]
+fn secure_the_mountain_finds_cornelius_in_the_grizzled_den() {
+    use fg_route::{export::StepKind, model::GuideObjective};
+    let conn = database_of("forever");
+    let ov = overrides(Edition::Forever);
+    let mut req = request(&json!([]));
+    req.race = "gnome".into();
+    req.class = "rogue".into();
+    req.from_level = 7;
+    req.to_level = 7;
+    req.objectives = vec![GuideObjective::Quest(98319)];
+    req.start = Some(
+        serde_json::from_value(json!({
+            "level":7, "completed":[98322], "log":[{"id":98319,"complete":false}],
+            "position":{"map":1426,"x":44.1,"y":57.07}
+        }))
+        .unwrap(),
+    );
+    let out = job::plan(&conn, &ov, &req, &|_| {}).unwrap();
+    let editor = Editor::open(&conn, &ov, &req, None).unwrap();
+    let saved = editor.save(&out.plan, out.notes.clone()).unwrap();
+    for route in [&out.route, &saved.route] {
+        let mut steps = route.steps.iter().filter(|s| s.quest == Some(98319));
+        let find = steps.next().unwrap();
+        assert_eq!(find.kind, StepKind::Objective);
+        assert_eq!(find.slot, Some(1));
+        assert!(find.text.contains("Find Mountaineer Cornelius in the Grizzled Den"));
+        let pin = find.map.as_ref().unwrap();
+        assert_eq!(pin.ui_map, 1426);
+        assert!((pin.x - 42.9).abs() < 0.3 && (pin.y - 49.6).abs() < 0.3);
+        assert_eq!(steps.next().unwrap().kind, StepKind::TurnIn);
+        assert!(steps.next().is_none());
+    }
+}
